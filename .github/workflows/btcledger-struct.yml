@@ -1,0 +1,46 @@
+name: btcledger-struct
+on:
+  workflow_dispatch:
+    inputs:
+      shards:
+        description: "Parallel jobs (1-10)"
+        required: true
+        default: "6"
+        type: string
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.m.outputs.matrix }}
+    steps:
+      - id: m
+        run: |
+          python3 - <<'PY'
+          import json, os
+          n = max(1, min(10, int("${{ inputs.shards }}")))
+          matrix = {"shard": [{"i": i} for i in range(n)]}
+          with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+              f.write("matrix=" + json.dumps(matrix) + "\n")
+          PY
+  search:
+    needs: plan
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Structural search shard ${{ matrix.shard.i }}
+        run: |
+          python3 makefun-btcledger/search.py --shard ${{ matrix.shard.i }} --shards "${{ inputs.shards }}" --out "results-shard-${{ matrix.shard.i }}.json" | tee "search-shard-${{ matrix.shard.i }}.log"
+      - name: Upload shard results
+        uses: actions/upload-artifact@v4
+        with:
+          name: results-shard-${{ matrix.shard.i }}
+          path: |
+            results-shard-${{ matrix.shard.i }}.json
+            search-shard-${{ matrix.shard.i }}.log
