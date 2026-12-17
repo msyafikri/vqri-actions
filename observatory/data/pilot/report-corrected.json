@@ -1,0 +1,183 @@
+{
+  "note": "Corrected view: excludes invalid main-vm collector rounds (curl-56 instant 1-6ms, all 4 endpoints, simular-box 4/4 ok same round) and dedupes duplicate main-vm sample sets. Raw analyzer output in report.json.",
+  "window_wib": "2026-12-15 22:40 s/d 2026-12-17 22:40",
+  "rounds_per_vantage": {
+    "main-vm": 569,
+    "simular-box": 569,
+    "expected_incl_both_ends": 577,
+    "target_body": 576
+  },
+  "invalid_collector_sample_sets": [
+    {
+      "vantage": "main-vm",
+      "round_id_utc": "2026-12-15T22:30:00Z",
+      "samples": 4
+    },
+    {
+      "vantage": "main-vm",
+      "round_id_utc": "2026-12-15T22:35:00Z",
+      "samples": 4
+    },
+    {
+      "vantage": "main-vm",
+      "round_id_utc": "2026-12-16T03:25:00Z",
+      "samples": 4
+    },
+    {
+      "vantage": "main-vm",
+      "round_id_utc": "2026-12-16T04:40:00Z",
+      "samples": 4
+    },
+    {
+      "vantage": "main-vm",
+      "round_id_utc": "2026-12-16T08:05:00Z",
+      "samples": 4
+    },
+    {
+      "vantage": "main-vm",
+      "round_id_utc": "2026-12-16T08:40:00Z",
+      "samples": 4
+    },
+    {
+      "vantage": "main-vm",
+      "round_id_utc": "2026-12-16T15:15:00Z",
+      "samples": 4
+    },
+    {
+      "vantage": "main-vm",
+      "round_id_utc": "2026-12-16T15:50:00Z",
+      "samples": 4
+    },
+    {
+      "vantage": "main-vm",
+      "round_id_utc": "2026-12-16T18:50:00Z",
+      "samples": 4
+    },
+    {
+      "vantage": "main-vm",
+      "round_id_utc": "2026-12-17T01:40:00Z",
+      "samples": 4
+    }
+  ],
+  "invalid_samples_excluded": 40,
+  "overall_corrected": {
+    "samples": 4540,
+    "ok": 4535,
+    "failed": 5,
+    "availability_pct": 99.89,
+    "p50_ms": 823.0,
+    "p95_ms": 1448.3
+  },
+  "per_vantage": {
+    "main-vm": {
+      "samples": 2264,
+      "ok": 2263,
+      "failed": 1,
+      "availability_pct": 99.96,
+      "p50_ms": 1072.0,
+      "p95_ms": 1589.5
+    },
+    "simular-box": {
+      "samples": 2276,
+      "ok": 2272,
+      "failed": 4,
+      "availability_pct": 99.82,
+      "p50_ms": 327.7,
+      "p95_ms": 795.5
+    }
+  },
+  "per_endpoint": {
+    "settled": {
+      "samples": 1135,
+      "ok": 1134,
+      "failed": 1,
+      "availability_pct": 99.91,
+      "p50_ms": 828.8,
+      "p95_ms": 1380.4
+    },
+    "status": {
+      "samples": 1135,
+      "ok": 1133,
+      "failed": 2,
+      "availability_pct": 99.82,
+      "p50_ms": 951.5,
+      "p95_ms": 1669.1
+    },
+    "task_detail": {
+      "samples": 1135,
+      "ok": 1135,
+      "failed": 0,
+      "availability_pct": 100.0,
+      "p50_ms": 810.3,
+      "p95_ms": 1371.6
+    },
+    "tasks_list": {
+      "samples": 1135,
+      "ok": 1133,
+      "failed": 2,
+      "availability_pct": 99.82,
+      "p50_ms": 739.7,
+      "p95_ms": 1249.0
+    }
+  },
+  "remaining_failures": [
+    {
+      "vantage": "main-vm",
+      "round_id_utc": "2026-12-16T13:10:00Z",
+      "endpoint": "tasks_list",
+      "error": "timeout",
+      "latency_ms": 10002.4
+    },
+    {
+      "vantage": "simular-box",
+      "round_id_utc": "2026-12-16T00:45:00Z",
+      "endpoint": "tasks_list",
+      "error": "timeout",
+      "latency_ms": 10002.1
+    },
+    {
+      "vantage": "simular-box",
+      "round_id_utc": "2026-12-16T00:55:00Z",
+      "endpoint": "status",
+      "error": "timeout",
+      "latency_ms": 10002.2
+    },
+    {
+      "vantage": "simular-box",
+      "round_id_utc": "2026-12-17T14:40:00Z",
+      "endpoint": "status",
+      "error": "timeout",
+      "latency_ms": 10002.9
+    },
+    {
+      "vantage": "simular-box",
+      "round_id_utc": "2026-12-17T14:55:00Z",
+      "endpoint": "settled",
+      "error": "timeout",
+      "latency_ms": 10002.1
+    }
+  ],
+  "incidents_corrected": "none: no round failed on both vantages; remaining 5 failures are isolated single-endpoint 10s timeouts",
+  "collection_gaps": {
+    "main-vm_missing_rounds_utc": [
+      "2026-12-15T15:55:00Z",
+      "2026-12-15T16:00:00Z",
+      "2026-12-15T16:05:00Z",
+      "2026-12-15T16:10:00Z",
+      "2026-12-15T16:15:00Z",
+      "2026-12-15T16:20:00Z",
+      "2026-12-15T16:25:00Z",
+      "2026-12-15T22:10:00Z"
+    ],
+    "simular-box_missing_rounds_utc": [
+      "2026-12-15T16:15:00Z",
+      "2026-12-15T16:20:00Z",
+      "2026-12-15T16:25:00Z",
+      "2026-12-15T17:05:00Z",
+      "2026-12-15T17:10:00Z",
+      "2026-12-15T17:15:00Z",
+      "2026-12-15T17:20:00Z",
+      "2026-12-15T17:25:00Z"
+    ]
+  }
+}
