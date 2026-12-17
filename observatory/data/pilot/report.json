@@ -1,0 +1,350 @@
+{
+  "generated_at": "2026-12-17T15:44:26Z",
+  "window": {
+    "start": "2026-12-15T15:40:08Z",
+    "end": "2026-12-17T15:42:01Z"
+  },
+  "total_requests": 4584,
+  "per_endpoint": [
+    {
+      "endpoint": "settled",
+      "samples": 1146,
+      "availability_pct": 99.04,
+      "p50_ms": 830.3,
+      "p95_ms": 1380.4,
+      "incidents": [
+        {
+          "start": "2026-12-15T22:31:58.762842Z",
+          "end": "2026-12-15T22:36:59.433962Z",
+          "failed_samples": 2,
+          "vantage": "main-vm",
+          "vantages_agreeing": [
+            "main-vm"
+          ],
+          "responses_seen": [
+            "curl-56"
+          ]
+        }
+      ]
+    },
+    {
+      "endpoint": "status",
+      "samples": 1146,
+      "availability_pct": 98.95,
+      "p50_ms": 951.5,
+      "p95_ms": 1669.7,
+      "incidents": [
+        {
+          "start": "2026-12-15T22:31:58.741036Z",
+          "end": "2026-12-15T22:36:59.414757Z",
+          "failed_samples": 2,
+          "vantage": "main-vm",
+          "vantages_agreeing": [
+            "main-vm"
+          ],
+          "responses_seen": [
+            "curl-56"
+          ]
+        }
+      ]
+    },
+    {
+      "endpoint": "task_detail",
+      "samples": 1146,
+      "availability_pct": 99.13,
+      "p50_ms": 810.3,
+      "p95_ms": 1371.6,
+      "incidents": [
+        {
+          "start": "2026-12-15T22:31:58.772266Z",
+          "end": "2026-12-15T22:36:59.442679Z",
+          "failed_samples": 2,
+          "vantage": "main-vm",
+          "vantages_agreeing": [
+            "main-vm"
+          ],
+          "responses_seen": [
+            "curl-56"
+          ]
+        }
+      ]
+    },
+    {
+      "endpoint": "tasks_list",
+      "samples": 1146,
+      "availability_pct": 98.95,
+      "p50_ms": 739.7,
+      "p95_ms": 1249.0,
+      "incidents": [
+        {
+          "start": "2026-12-15T22:31:58.753199Z",
+          "end": "2026-12-15T22:36:59.424854Z",
+          "failed_samples": 2,
+          "vantage": "main-vm",
+          "vantages_agreeing": [
+            "main-vm"
+          ],
+          "responses_seen": [
+            "curl-56"
+          ]
+        }
+      ]
+    }
+  ],
+  "collection_gaps": [
+    {
+      "vantage": "main-vm",
+      "expected_rounds": 577,
+      "missing_rounds": 8,
+      "missing_round_ids": [
+        "2026-12-15T15:55:00Z",
+        "2026-12-15T16:00:00Z",
+        "2026-12-15T16:05:00Z",
+        "2026-12-15T16:10:00Z",
+        "2026-12-15T16:15:00Z",
+        "2026-12-15T16:20:00Z",
+        "2026-12-15T16:25:00Z",
+        "2026-12-15T22:10:00Z"
+      ]
+    },
+    {
+      "vantage": "simular-box",
+      "expected_rounds": 577,
+      "missing_rounds": 8,
+      "missing_round_ids": [
+        "2026-12-15T16:15:00Z",
+        "2026-12-15T16:20:00Z",
+        "2026-12-15T16:25:00Z",
+        "2026-12-15T17:05:00Z",
+        "2026-12-15T17:10:00Z",
+        "2026-12-15T17:15:00Z",
+        "2026-12-15T17:20:00Z",
+        "2026-12-15T17:25:00Z"
+      ]
+    }
+  ],
+  "lone_failures": [
+    {
+      "endpoint": "settled",
+      "vantage": "main-vm",
+      "ts": "2026-12-16T03:27:05.381238Z",
+      "response": "curl-56"
+    },
+    {
+      "endpoint": "settled",
+      "vantage": "main-vm",
+      "ts": "2026-12-16T04:42:05.426150Z",
+      "response": "curl-56"
+    },
+    {
+      "endpoint": "settled",
+      "vantage": "main-vm",
+      "ts": "2026-12-16T08:07:10.989072Z",
+      "response": "curl-56"
+    },
+    {
+      "endpoint": "settled",
+      "vantage": "main-vm",
+      "ts": "2026-12-16T08:42:05.132282Z",
+      "response": "curl-56"
+    },
+    {
+      "endpoint": "settled",
+      "vantage": "main-vm",
+      "ts": "2026-12-16T15:17:04.090633Z",
+      "response": "curl-56"
+    },
+    {
+      "endpoint": "settled",
+      "vantage": "main-vm",
+      "ts": "2026-12-16T15:52:10.663942Z",
+      "response": "curl-56"
+    },
+    {
+      "endpoint": "settled",
+      "vantage": "main-vm",
+      "ts": "2026-12-16T18:52:06.690223Z",
+      "response": "curl-56"
+    },
+    {
+      "endpoint": "settled",
+      "vantage": "main-vm",
+      "ts": "2026-12-17T01:42:08.938332Z",
+      "response": "curl-56"
+    },
+    {
+      "endpoint": "settled",
+      "vantage": "simular-box",
+      "ts": "2026-12-17T14:55:13.571649Z",
+      "response": "timeout"
+    },
+    {
+      "endpoint": "status",
+      "vantage": "main-vm",
+      "ts": "2026-12-16T03:27:05.353925Z",
+      "response": "curl-56"
+    },
+    {
+      "endpoint": "status",
+      "vantage": "main-vm",
+      "ts": "2026-12-16T04:42:05.403162Z",
+      "response": "curl-56"
+    },
+    {
+      "endpoint": "status",
+      "vantage": "main-vm",
+      "ts": "2026-12-16T08:07:10.966430Z",
+      "response": "curl-56"
+    },
+    {
+      "endpoint": "status",
+      "vantage": "main-vm",
+      "ts": "2026-12-16T08:42:05.112022Z",
+      "response": "curl-56"
+    },
+    {
+      "endpoint": "status",
+      "vantage": "main-vm",
+      "ts": "2026-12-16T15:17:04.044148Z",
+      "response": "curl-56"
+    },
+    {
+      "endpoint": "status",
+      "vantage": "main-vm",
+      "ts": "2026-12-16T15:52:10.635501Z",
+      "response": "curl-56"
+    },
+    {
+      "endpoint": "status",
+      "vantage": "main-vm",
+      "ts": "2026-12-16T18:52:06.666274Z",
+      "response": "curl-56"
+    },
+    {
+      "endpoint": "status",
+      "vantage": "main-vm",
+      "ts": "2026-12-17T01:42:08.914496Z",
+      "response": "curl-56"
+    },
+    {
+      "endpoint": "status",
+      "vantage": "simular-box",
+      "ts": "2026-12-16T00:55:25.723736Z",
+      "response": "timeout"
+    },
+    {
+      "endpoint": "status",
+      "vantage": "simular-box",
+      "ts": "2026-12-17T14:40:02.757709Z",
+      "response": "timeout"
+    },
+    {
+      "endpoint": "task_detail",
+      "vantage": "main-vm",
+      "ts": "2026-12-16T03:27:05.391407Z",
+      "response": "curl-56"
+    },
+    {
+      "endpoint": "task_detail",
+      "vantage": "main-vm",
+      "ts": "2026-12-16T04:42:05.435048Z",
+      "response": "curl-56"
+    },
+    {
+      "endpoint": "task_detail",
+      "vantage": "main-vm",
+      "ts": "2026-12-16T08:07:10.998889Z",
+      "response": "curl-56"
+    },
+    {
+      "endpoint": "task_detail",
+      "vantage": "main-vm",
+      "ts": "2026-12-16T08:42:05.141063Z",
+      "response": "curl-56"
+    },
+    {
+      "endpoint": "task_detail",
+      "vantage": "main-vm",
+      "ts": "2026-12-16T15:17:04.106627Z",
+      "response": "curl-56"
+    },
+    {
+      "endpoint": "task_detail",
+      "vantage": "main-vm",
+      "ts": "2026-12-16T15:52:10.679371Z",
+      "response": "curl-56"
+    },
+    {
+      "endpoint": "task_detail",
+      "vantage": "main-vm",
+      "ts": "2026-12-16T18:52:06.701761Z",
+      "response": "curl-56"
+    },
+    {
+      "endpoint": "task_detail",
+      "vantage": "main-vm",
+      "ts": "2026-12-17T01:42:08.949384Z",
+      "response": "curl-56"
+    },
+    {
+      "endpoint": "tasks_list",
+      "vantage": "main-vm",
+      "ts": "2026-12-16T03:27:05.370659Z",
+      "response": "curl-56"
+    },
+    {
+      "endpoint": "tasks_list",
+      "vantage": "main-vm",
+      "ts": "2026-12-16T04:42:05.416747Z",
+      "response": "curl-56"
+    },
+    {
+      "endpoint": "tasks_list",
+      "vantage": "main-vm",
+      "ts": "2026-12-16T08:07:10.980113Z",
+      "response": "curl-56"
+    },
+    {
+      "endpoint": "tasks_list",
+      "vantage": "main-vm",
+      "ts": "2026-12-16T08:42:05.123342Z",
+      "response": "curl-56"
+    },
+    {
+      "endpoint": "tasks_list",
+      "vantage": "main-vm",
+      "ts": "2026-12-16T13:12:00.870209Z",
+      "response": "timeout"
+    },
+    {
+      "endpoint": "tasks_list",
+      "vantage": "main-vm",
+      "ts": "2026-12-16T15:17:04.069726Z",
+      "response": "curl-56"
+    },
+    {
+      "endpoint": "tasks_list",
+      "vantage": "main-vm",
+      "ts": "2026-12-16T15:52:10.650340Z",
+      "response": "curl-56"
+    },
+    {
+      "endpoint": "tasks_list",
+      "vantage": "main-vm",
+      "ts": "2026-12-16T18:52:06.679504Z",
+      "response": "curl-56"
+    },
+    {
+      "endpoint": "tasks_list",
+      "vantage": "main-vm",
+      "ts": "2026-12-17T01:42:08.927826Z",
+      "response": "curl-56"
+    },
+    {
+      "endpoint": "tasks_list",
+      "vantage": "simular-box",
+      "ts": "2026-12-16T00:45:03.971876Z",
+      "response": "timeout"
+    }
+  ]
+}
