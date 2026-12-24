@@ -1,0 +1,16 @@
+name: seas-turnstile
+on: workflow_dispatch
+jobs:
+  token:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q seleniumbase && sudo apt-get update -qq && sudo apt-get install -y -qq xvfb
+      - run: xvfb-run -a -s "-screen 0 1400x900x24" python seas/turnstile_uc.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: seas-token
+          path: token.txt
+          if-no-files-found: ignore
