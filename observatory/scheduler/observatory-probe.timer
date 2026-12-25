@@ -1,0 +1,10 @@
+[Unit]
+Description=BasedAgents observatory probe every 5 minutes (48h pilot restart)
+
+[Timer]
+OnCalendar=*:0/5
+Persistent=true
+Unit=observatory-probe.service
+
+[Install]
+WantedBy=timers.target
