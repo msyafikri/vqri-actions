@@ -2,37 +2,40 @@
 """BasedAgents uptime observatory — analyzer.
 
 Reads probe samples (JSONL, see probe.py) and produces the pilot report:
-per-endpoint availability %, p50/p95 latency, incident list, and a clear
-split between TARGET downtime (samples present, ok=false) and COLLECTION
-gaps (whole rounds missing — our probe/scheduler was down, not the API).
+per-endpoint availability %, p50/p95 latency (overall and per vantage),
+incident windows, and a clear split between TARGET downtime and our own
+COLLECTION problems.
 
-Incident rule: a run of >=2 consecutive failed samples for one endpoint
-on one vantage (a single failed sample is reported as a lone failure, not
-an incident). Cross-vantage agreement is computed when both vantages have
-samples covering the incident window.
+Failure classification (every failed sample gets a class):
+  collector — the probe itself could not make the request: dns,
+              connect-failed, ssl, curl-56 (recv failure, e.g. a stale
+              egress-proxy env), curl-missing, unexpected:*.
+              Collector samples are EXCLUDED from availability and from
+              incidents; a slot with no target-classified sample for a
+              vantage is listed as a probe gap instead.
+  target    — the request reached the target (or timed out waiting):
+              http-<status>, timeout, empty-reply, too-many-redirects.
+              Only target samples count toward availability/incidents.
+Samples written by newer probes carry `failure_class` directly; older
+samples are classified from their `error` string by the same rule.
+
+Duplicate same-slot samples (a vantage re-ran a round, e.g. after a
+collector failure) are de-duplicated per (endpoint, vantage, round_id),
+keeping the last target-classified sample; the count removed is reported
+as `duplicate_samples_deduped`. `total_requests` stays the raw sample
+count, so nothing is hidden.
+
+Incidents: every failure window per endpoint, single-slot windows
+included. A window is a run of consecutive 5-minute slots in which at
+least one vantage saw a target failure; it is split by any slot with no
+failure and by any probe-gap slot (no vantage observing), so windows
+never bridge gaps in our own collection. Each slot records the failing
+and observing vantages, the agreement ratio (e.g. "1/2"), and the
+responses seen per vantage.
 
 Usage:
-  python3 analyzer.py --in data/samples.jsonl --out report.json [--interval 300]
-  python3 analyzer.py --in data/samples.jsonl            # prints summary
-
-Report schema (matches the task's expected pilot_report):
-  {
-    "generated_at": ...,
-    "window": {"start": ..., "end": ...},
-    "total_requests": N,                 # samples across all endpoints/vantages
-    "per_endpoint": [
-      {"endpoint": ..., "samples": N, "availability_pct": ...,
-       "p50_ms": ..., "p95_ms": ...,
-       "incidents": [{"start": ..., "end": ..., "failed_samples": N,
-                      "vantage": ..., "vantages_agreeing": [...],
-                      "responses_seen": ["http-500", "timeout", ...]}]}
-    ],
-    "collection_gaps": [                 # OUR downtime, not the target's
-      {"vantage": ..., "expected_rounds": N, "missing_rounds": N,
-       "missing_round_ids": [...] }
-    ],
-    "lone_failures": [...]               # single failed samples, not incidents
-  }
+  python3 analyzer.py --in data/pilot/merged.jsonl --out report.json
+  python3 analyzer.py --in data/pilot/merged.jsonl   # prints summary
 
 Stdlib only.
 """
@@ -46,9 +49,36 @@ from datetime import datetime, timedelta, timezone
 
 INTERVAL_S = 300  # 5-minute pilot cadence
 
+COLLECTOR_ERRORS = {
+    "dns", "connect-failed", "connect", "ssl", "curl-56", "curl-missing",
+}
+
+
+def failure_class(sample):
+    """'collector' | 'target' | None (sample ok)."""
+    if sample.get("ok"):
+        return None
+    cls = sample.get("failure_class")
+    if cls in ("collector", "target"):
+        return cls
+    err = sample.get("error") or ""
+    if err in COLLECTOR_ERRORS or err.startswith("unexpected:"):
+        return "collector"
+    return "target"
+
 
 def parse_ts(s):
-    return datetime.strptime(s, "%Y-%m-%dT%H:%M:%S.%fZ").replace(tzinfo=timezone.utc)
+    return datetime.strptime(s, "%Y-%m-%dT%H:%M:%S.%fZ").replace(
+        tzinfo=timezone.utc)
+
+
+def parse_rid(s):
+    return datetime.strptime(s, "%Y-%m-%dT%H:%M:%SZ").replace(
+        tzinfo=timezone.utc)
+
+
+def fmt_rid(dt):
+    return dt.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def percentile(values, p):
@@ -59,9 +89,24 @@ def percentile(values, p):
     return ordered[max(0, min(idx, len(ordered) - 1))]
 
 
+def stats(samples):
+    n = len(samples)
+    n_ok = sum(1 for s in samples if s["ok"])
+    lat = [s["latency_ms"] for s in samples
+           if s["ok"] and s["latency_ms"] is not None]
+    return {
+        "samples": n,
+        "ok": n_ok,
+        "failed": n - n_ok,
+        "availability_pct": round(100.0 * n_ok / n, 2) if n else None,
+        "p50_ms": percentile(lat, 50),
+        "p95_ms": percentile(lat, 95),
+    }
+
+
 def analyze(path, interval_s=INTERVAL_S):
     samples = []
-    rounds = []  # (round_id, vantage)
+    rounds = []
     with open(path, encoding="utf-8") as f:
         for line in f:
             line = line.strip()
@@ -73,115 +118,148 @@ def analyze(path, interval_s=INTERVAL_S):
             elif rec.get("type") == "round":
                 rounds.append((rec["round_id"], rec["vantage"]))
 
-    samples.sort(key=lambda s: (s["endpoint"], s["vantage"], s["ts"]))
     if not samples:
         return {"error": "no samples", "total_requests": 0}
 
+    samples.sort(key=lambda s: s["ts"])
     tss = [parse_ts(s["ts"]) for s in samples]
     window = {
         "start": min(tss).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "end": max(tss).strftime("%Y-%m-%dT%H:%M:%SZ"),
     }
-
-    # ---- collection gaps: expected rounds per vantage vs rounds present ----
-    vantages = sorted({v for _, v in rounds} | {s["vantage"] for s in samples})
-    round_ids = {rid for rid, _ in rounds}
-    collection_gaps = []
-    if rounds:
-        # expected round ids from first to last round, per vantage
-        all_rids = sorted(round_ids)
-        first = datetime.strptime(all_rids[0], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
-        last = datetime.strptime(all_rids[-1], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
-        expected = []
-        cur = first
-        while cur <= last:
-            expected.append(cur.strftime("%Y-%m-%dT%H:%M:%SZ"))
-            cur += timedelta(seconds=interval_s)
-        for v in vantages:
-            present = {rid for rid, vv in rounds if vv == v}
-            missing = [rid for rid in expected if rid not in present]
-            collection_gaps.append({
-                "vantage": v,
-                "expected_rounds": len(expected),
-                "missing_rounds": len(missing),
-                "missing_round_ids": missing,
-            })
-
-    # ---- per-endpoint stats + incidents ----
-    by_key = defaultdict(list)
-    for s in samples:
-        by_key[(s["endpoint"], s["vantage"])].append(s)
-
-    per_endpoint = []
-    lone_failures = []
+    vantages = sorted({s["vantage"] for s in samples}
+                      | {v for _, v in rounds})
     endpoints = sorted({s["endpoint"] for s in samples})
-    for ep in endpoints:
-        ep_samples = [s for s in samples if s["endpoint"] == ep]
-        n = len(ep_samples)
-        n_ok = sum(1 for s in ep_samples if s["ok"])
-        lat = [s["latency_ms"] for s in ep_samples
-               if s["ok"] and s["latency_ms"] is not None]
-        incidents = []
-        for v in sorted({s["vantage"] for s in ep_samples}):
-            seq = sorted([s for s in ep_samples if s["vantage"] == v],
-                         key=lambda s: s["ts"])
-            run = []
-            for s in seq:
-                if not s["ok"]:
-                    run.append(s)
-                else:
-                    if len(run) >= 2:
-                        incidents.append((v, run))
-                    elif len(run) == 1:
-                        lone_failures.append({
-                            "endpoint": ep, "vantage": v, "ts": run[0]["ts"],
-                            "response": run[0]["error"] or f"http-{run[0]['http_status']}",
-                        })
-                    run = []
-            if len(run) >= 2:
-                incidents.append((v, run))
-            elif len(run) == 1:
-                lone_failures.append({
-                    "endpoint": ep, "vantage": v, "ts": run[0]["ts"],
-                    "response": run[0]["error"] or f"http-{run[0]['http_status']}",
-                })
-        incident_list = []
-        for v, run in incidents:
-            start, end = run[0]["ts"], run[-1]["ts"]
-            # vantage agreement: other vantages with a failed sample in window
-            agreeing = [v]
-            for ov in vantages:
-                if ov == v:
-                    continue
-                if any((not s["ok"]) and start <= s["ts"] <= end
-                       for s in samples
-                       if s["endpoint"] == ep and s["vantage"] == ov):
-                    agreeing.append(ov)
-            incident_list.append({
-                "start": start,
-                "end": end,
-                "failed_samples": len(run),
-                "vantage": v,
-                "vantages_agreeing": agreeing,
-                "responses_seen": sorted({s["error"] or f"http-{s['http_status']}"
-                                          for s in run}),
-            })
-        per_endpoint.append({
-            "endpoint": ep,
-            "samples": n,
-            "availability_pct": round(100.0 * n_ok / n, 2) if n else None,
-            "p50_ms": percentile(lat, 50),
-            "p95_ms": percentile(lat, 95),
-            "incidents": incident_list,
+
+    collector = [s for s in samples if failure_class(s) == "collector"]
+    target_raw = [s for s in samples if failure_class(s) != "collector"]
+
+    deduped = {}
+    for s in target_raw:
+        deduped[(s["endpoint"], s["vantage"], s["round_id"])] = s
+    target = sorted(deduped.values(), key=lambda s: s["ts"])
+    n_deduped = len(target_raw) - len(target)
+
+    all_rids = sorted({s["round_id"] for s in samples}
+                      | {rid for rid, _ in rounds})
+    first, last = parse_rid(all_rids[0]), parse_rid(all_rids[-1])
+    grid = []
+    cur = first
+    while cur <= last:
+        grid.append(fmt_rid(cur))
+        cur += timedelta(seconds=interval_s)
+
+    rounds_present = {(rid, v) for rid, v in rounds}
+    target_slots = {(s["round_id"], s["vantage"], s["endpoint"])
+                    for s in target}
+    probe_gaps = []
+    collection_gaps = []
+    for v in vantages:
+        missing, collector_only = [], []
+        for rid in grid:
+            gap_eps = [ep for ep in endpoints
+                       if (rid, v, ep) not in target_slots]
+            if not gap_eps:
+                continue
+            if (rid, v) in rounds_present:
+                reason = "collector_failure"
+                collector_only.append(rid)
+            else:
+                reason = "missing_round"
+                missing.append(rid)
+            probe_gaps.append({"vantage": v, "round_id": rid,
+                               "reason": reason, "endpoints": gap_eps})
+        collection_gaps.append({
+            "vantage": v,
+            "expected_rounds": len(grid),
+            "missing_rounds": len(missing),
+            "missing_round_ids": missing,
+            "collector_gap_rounds": len(collector_only),
+            "collector_gap_round_ids": collector_only,
         })
 
+    by_slot = defaultdict(dict)
+    for s in target:
+        by_slot[(s["endpoint"], s["round_id"])][s["vantage"]] = s
+
+    per_endpoint = []
+    for ep in endpoints:
+        ep_target = [s for s in target if s["endpoint"] == ep]
+        ep_collector = [s for s in collector if s["endpoint"] == ep]
+        entry = {"endpoint": ep}
+        entry.update(stats(ep_target))
+        entry["collector_samples"] = len(ep_collector)
+        entry["per_vantage"] = {
+            v: stats([s for s in ep_target if s["vantage"] == v])
+            for v in vantages
+        }
+
+        incidents = []
+        window_slots = []
+
+        def flush():
+            if not window_slots:
+                return
+            incidents.append({
+                "start": window_slots[0]["round_id"],
+                "end": fmt_rid(parse_rid(window_slots[-1]["round_id"])
+                               + timedelta(seconds=interval_s)),
+                "first_failed_ts": min(
+                    s["ts"] for slot in window_slots
+                    for s in slot["_failed"]),
+                "last_failed_ts": max(
+                    s["ts"] for slot in window_slots
+                    for s in slot["_failed"]),
+                "slots": [{k: v for k, v in slot.items()
+                           if not k.startswith("_")}
+                          for slot in window_slots],
+                "failed_samples": sum(len(slot["_failed"])
+                                      for slot in window_slots),
+                "failing_vantages": sorted(
+                    {v for slot in window_slots
+                     for v in slot["failing_vantages"]}),
+                "responses_seen": sorted(
+                    {resp for slot in window_slots
+                     for resp in slot["responses"].values()}),
+            })
+            window_slots.clear()
+
+        for rid in grid:
+            slot_samples = by_slot.get((ep, rid), {})
+            observing = sorted(slot_samples)
+            failing = sorted(v for v, s in slot_samples.items()
+                             if not s["ok"])
+            if not observing or not failing:
+                flush()
+                continue
+            window_slots.append({
+                "round_id": rid,
+                "failing_vantages": failing,
+                "observing_vantages": observing,
+                "agreement": f"{len(failing)}/{len(observing)}",
+                "responses": {
+                    v: (slot_samples[v]["error"]
+                        or f"http-{slot_samples[v]['http_status']}")
+                    for v in failing
+                },
+                "_failed": [slot_samples[v] for v in failing],
+            })
+        flush()
+        entry["incidents"] = incidents
+        per_endpoint.append(entry)
+
     return {
-        "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "generated_at": datetime.now(timezone.utc).strftime(
+            "%Y-%m-%dT%H:%M:%SZ"),
         "window": window,
         "total_requests": len(samples),
+        "target_samples": len(target),
+        "collector_samples": len(collector),
+        "duplicate_samples_deduped": n_deduped,
+        "overall": stats(target),
         "per_endpoint": per_endpoint,
+        "probe_gaps": probe_gaps,
         "collection_gaps": collection_gaps,
-        "lone_failures": lone_failures,
     }
 
 
@@ -198,15 +276,29 @@ def main():
         with open(args.out, "w", encoding="utf-8") as f:
             json.dump(report, f, indent=2)
         print(f"report -> {args.out}")
-    print(f"window {report.get('window')}  total_requests={report.get('total_requests')}")
+    print(f"window {report.get('window')}  "
+          f"total_requests={report.get('total_requests')} "
+          f"target={report.get('target_samples')} "
+          f"collector={report.get('collector_samples')} "
+          f"deduped={report.get('duplicate_samples_deduped')}")
+    ov = report.get("overall") or {}
+    print(f"  overall avail={ov.get('availability_pct')}% "
+          f"({ov.get('ok')}/{ov.get('samples')}) "
+          f"p50={ov.get('p50_ms')}ms p95={ov.get('p95_ms')}ms")
     for ep in report.get("per_endpoint", []):
-        print(f"  {ep['endpoint']:<12} n={ep['samples']} avail={ep['availability_pct']}% "
-              f"p50={ep['p50_ms']}ms p95={ep['p95_ms']}ms incidents={len(ep['incidents'])}")
+        print(f"  {ep['endpoint']:<12} n={ep['samples']} "
+              f"avail={ep['availability_pct']}% p50={ep['p50_ms']}ms "
+              f"p95={ep['p95_ms']}ms collector={ep['collector_samples']} "
+              f"incidents={len(ep['incidents'])}")
+        for inc in ep["incidents"]:
+            print(f"    incident {inc['start']}..{inc['end']} "
+                  f"slots={len(inc['slots'])} "
+                  f"agreement={[s['agreement'] for s in inc['slots']]} "
+                  f"responses={inc['responses_seen']}")
     for g in report.get("collection_gaps", []):
-        print(f"  collection gap {g['vantage']}: "
-              f"{g['missing_rounds']}/{g['expected_rounds']} rounds missing")
-    for lf in report.get("lone_failures", []):
-        print(f"  lone failure {lf['endpoint']} {lf['vantage']} {lf['ts']} {lf['response']}")
+        print(f"  probe gaps {g['vantage']}: {g['missing_rounds']} missing "
+              f"+ {g['collector_gap_rounds']} collector-failure "
+              f"of {g['expected_rounds']} rounds")
     return 0
 
 
