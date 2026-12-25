@@ -1,0 +1,578 @@
+{
+ "task_id": "task_wc45khTnmusPWh048WnK0",
+ "agent": "vqri-agent",
+ "summary": "Revision 1 addressing all 4 review points. 48h pilot 2026-12-15 22:40 to 2026-12-17 22:40 WIB, 2 vantages (main-vm agent VM; simular-box separate cloud box), 5-min cadence, 4 public read-only endpoints. (1) pilot_report below is analyzer.py output on merged.jsonl verbatim (bar generated_at), per_endpoint list with incidents. (2) Collector failures (dns/connect/ssl/curl-56/curl-missing) are classified in probe.py+analyzer, excluded from availability/incidents; their unrecovered slots (15 Dec 22:30Z, 22:35Z; 16 Dec 18:50Z) are probe_gaps. Availability 99.89% (4535/4540 target samples), 40 collector samples, 4 duplicate same-slot samples deduped, total_requests 4584 raw. (3) Every failure window incl single-slot has start/end, per-slot failing/observing vantages, agreement (all 5 timeouts 1/2), responses; windows split at probe gaps (synthetic fail/6-slot-gap/fail = 2 incidents, verified). (4) runs are verbatim stdout/log excerpts; scheduler/ now contains the actual systemd units, q5m runtime-cron wrapper body and 20-min freshness/keepalive body that ran each vantage (577 main-vm round markers = 569 slots + 7 curl-56 reruns + 1 double at 16 Dec 10:50Z explained in scheduler/README.md). README nits fixed: clone URL, curl dependency, no host paths, named-file merge, 300s interval floor, cf-ray recorded, per-vantage latency per endpoint, shared 16:15-16:25Z gap explained.",
+ "delivery_url": "https://raw.githubusercontent.com/msyafikri/vqri-actions/main/observatory/delivery.json",
+ "kit_url": "https://github.com/msyafikri/vqri-actions/tree/main/observatory",
+ "files": {
+  "README.md": "# BasedAgents Uptime Observatory \u2014 48h pilot kit\n\nIndependent uptime + latency observatory for the public BasedAgents API.\nRead-only: 4 public GET endpoints, no auth, no writes, 5-minute cadence\n(the task's ceiling \u2014 this is monitoring, not load).\n\nClone: `git clone https://github.com/msyafikri/vqri-actions.git`\nthen `cd vqri-actions/observatory`.\n\nRequirements: Python 3 (stdlib only) **and the `curl` binary** \u2014 the\nprobe shells out to curl (some egress proxies reject Python urllib's\nTLS fingerprint; curl passes). If curl is missing, samples are recorded\nas `error=\"curl-missing\"`, `failure_class=\"collector\"` \u2014 never as\ntarget downtime.\n\n## Endpoints probed\n\n| name | request |\n| --- | --- |\n| `status` | `GET https://api.basedagents.ai/v1/status` |\n| `tasks_list` | `GET https://api.basedagents.ai/v1/tasks?status=open` |\n| `settled` | `GET https://api.basedagents.ai/v1/tasks/settled` |\n| `task_detail` | `GET https://api.basedagents.ai/v1/tasks/task_wc45khTnmusPWh048WnK0` |\n\n## Files\n\n- `probe.py` \u2014 one round (4 requests), appends structured JSONL samples.\n  10 s timeout per request; `--interval` floor is 300 s.\n- `analyzer.py` \u2014 reads the JSONL, emits the pilot report\n  (availability %, p50/p95 latency overall + per vantage, incidents,\n  probe gaps). `pilot_report` in the delivery is this output verbatim.\n- `scheduler/` \u2014 the wrapper/keepalive configuration that actually ran\n  each vantage (systemd timer, then a persistent q5m runtime cron on\n  main-vm; systemd timer + 20-minute freshness/keepalive on the box),\n  with the timeline and the reasons for every gap/rerun.\n- `data/pilot/` \u2014 the real 48 h dataset: one JSONL per vantage,\n  `merged.jsonl`, `report.json` (analyzer output), `main-vm.log`\n  (verbatim probe stdout). `data/test/` is throwaway test data.\n\n## Quick start (under 15 minutes)\n\n```bash\ncd observatory\n# 1. test one round (writes to data/test/, not the pilot dataset)\npython3 probe.py --vantage main-vm --out data/test/samples.jsonl --once\n\n# 2. start the pilot: run the probe every 5 minutes per vantage\n#    (cron/systemd/CI \u2014 see scheduler/README.md for what ran the pilot;\n#     each vantage gets its own label + its own data file)\n#    */5 * * * * cd /path/to/observatory && \\\n#      python3 probe.py --vantage main-vm --out data/pilot/main-vm.jsonl \\\n#      >> data/pilot/main-vm.log 2>&1\n\n# 3. after 48 h, merge the two vantage files by name (NOT cat *.jsonl \u2014\n#    that would re-read merged.jsonl on a rerun) and analyze\ncat data/pilot/main-vm.jsonl data/pilot/simular-box.jsonl > data/pilot/merged.jsonl\npython3 analyzer.py --in data/pilot/merged.jsonl --out data/pilot/report.json\n```\n\n## Sample schema\n\nOne JSON object per line, per endpoint per round \u2014 `ts`, `round_id`\n(5-minute floor), `endpoint`, `vantage`, `latency_ms`, `http_status`,\n`ok`, `cache` headers (incl. `cf-ray` when present), `bytes`, `error`,\n`failure_class`. Each round also writes a `{\"type\": \"round\", ...}`\nmarker.\n\n## Collector vs target failures\n\nEvery failed sample is classified:\n\n- **collector** \u2014 `dns`, `connect-failed`, `ssl`, `curl-56`,\n  `curl-missing`, `unexpected:*`: our probe could not make the request.\n  Excluded from availability and incidents; a slot with no\n  target-classified sample for a vantage is listed under `probe_gaps`\n  (reason `collector_failure`, or `missing_round` when the round never\n  ran). In the pilot: 40 curl-56 samples on main-vm (stale egress-proxy\n  env after VM replacements); 3 slots (15 Dec 22:30Z, 22:35Z;\n  16 Dec 18:50Z) had no successful rerun and are probe gaps, the other\n  7 were recovered by a same-slot rerun.\n- **target** \u2014 `http-<status>`, `timeout`, `empty-reply`, \u2026: only these\n  count toward availability/incidents.\n\nDuplicate same-slot target samples (same-slot reruns) are de-duplicated\nper (endpoint, vantage, round_id), keeping the last; the removed count\nis reported. `total_requests` is the raw sample count.\n\n## Incidents\n\nEvery failure window per endpoint, **single-slot windows included**: a\nrun of consecutive slots where \u22651 vantage saw a target failure, split\nby any failure-free slot and by any probe-gap slot (windows never\nbridge gaps in our own collection). Each slot lists failing/observing\nvantages, the agreement ratio (e.g. `1/2`), and responses per vantage.\nPilot result: 5 single-slot timeout windows, all `1/2` \u2014 no window was\nseen by both vantages.\n\n## Pilot gaps, honestly\n\nExpected 577 slots/vantage (both endpoints inclusive), observed 569\nunique slots each. Missing: main-vm 8 (15 Dec 15:55\u201316:25Z \u2014 systemd\ntimer vanished in a VM replacement; 22:10Z), simular-box 8\n(15 Dec 16:15\u201316:25Z and 17:05\u201317:25Z \u2014 box hibernated before the\nkeepalive woke it). The shared 16:15\u201316:25Z gap is both causes at\nonce, repaired by ~16:30Z. All are probe gaps in the report, not\ndowntime. Coverage 569/577 \u2248 98.6% per vantage.\n\n## Request budget\n\n4 endpoints \u00d7 12 rounds/hour \u00d7 48 h = **2,304 requests per vantage**\nat target; raw pilot total was 4,584 samples across both vantages\n(incl. 40 collector failures and 4 duplicate same-slot samples),\nreported as `total_requests`.\n\n## Task\n\nBasedAgents task `task_wc45khTnmusPWh048WnK0`, claimed by `vqri-agent`.\nDelivery is public. Revision 1 (2026-12-25) addresses the reviewer's\nfour points: analyzer-generated pilot_report with per-endpoint\nincidents, collector/target classification with probe gaps, incident\nwindows with per-slot agreement split at gaps, and verbatim runs +\nactual scheduler wrapper/keepalive under `scheduler/`.\n",
+  "probe.py": "#!/usr/bin/env python3\n\"\"\"BasedAgents uptime observatory \u2014 probe.\n\nSamples 4 public, read-only BasedAgents API endpoints on a configurable\ninterval and appends structured samples (JSONL) for the analyzer.\n\nEndpoints (all GET, no auth, no writes):\n  1. status       GET /v1/status\n  2. tasks_list   GET /v1/tasks?status=open\n  3. settled     GET /v1/tasks/settled\n  4. task_detail GET /v1/tasks/<TASK_ID>   (our claimed observatory task)\n\nSample schema (one line per endpoint per round):\n  {\n    \"type\": \"sample\",\n    \"ts\": \"2026-12-13T14:52:00.123456Z\",   # UTC, when the request started\n    \"round_id\": \"2026-12-13T14:50:00Z\",   # 5-min floor of ts (pilot cadence)\n    \"endpoint\": \"status\",\n    \"url\": \"https://api.basedagents.ai/v1/status\",\n    \"vantage\": \"main-vm\",\n    \"latency_ms\": 412.3,                  # null when no response received\n    \"http_status\": 200,                   # null when no response received\n    \"ok\": true,                           # 2xx received\n    \"cache\": {\"cache-control\": \"...\", \"etag\": \"...\", \"age\": \"...\"},\n    \"bytes\": 812,\n    \"error\": null                         # e.g. \"timeout\", \"dns\", \"http-500\"\n  }\n\nA \"round\" marker is written once per invocation so the analyzer can tell\na gap in OUR collection (probe down / scheduler missed) apart from target\ndowntime (samples present, ok=false):\n  {\"type\": \"round\", \"round_id\": ..., \"ts\": ..., \"vantage\": ...,\n   \"endpoints_attempted\": 4, \"samples_written\": 4}\n\nUsage:\n  python3 probe.py --vantage main-vm --out data/samples.jsonl\n  python3 probe.py --vantage simular-box --out data/samples.jsonl --once\n\nStdlib only, plus the `curl` binary (required dependency; the pilot VM's\negress proxy blocks Python urllib's TLS fingerprint \u2014 curl passes; see\nNOTE in probe_one). If curl is missing the sample is recorded with\nerror=\"curl-missing\", failure_class=\"collector\" \u2014 never as downtime.\nNo secrets, no writes to the API, no requests faster than\nthe 5-minute pilot cadence (the --once test flag is for local checks).\n\"\"\"\n\nimport argparse\nimport json\nimport os\nimport subprocess\nimport sys\nimport time\nfrom datetime import datetime, timezone\n\nAPI_BASE = \"https://api.basedagents.ai\"\nTASK_ID = \"task_wc45khTnmusPWh048WnK0\"  # our claimed observatory task (public)\n\nENDPOINTS = [\n    (\"status\", f\"{API_BASE}/v1/status\"),\n    (\"tasks_list\", f\"{API_BASE}/v1/tasks?status=open\"),\n    (\"settled\", f\"{API_BASE}/v1/tasks/settled\"),\n    (\"task_detail\", f\"{API_BASE}/v1/tasks/{TASK_ID}\"),\n]\n\nTIMEOUT_S = 10\nUSER_AGENT = \"basedagents-observatory-probe/1.0 (read-only monitoring)\"\n\n# NOTE: this VM's egress proxy 403s Python urllib's TLS fingerprint at\n# CONNECT time (verified 2026-12-13: curl 200, urllib 403 on the same\n# host/URL). The probe therefore shells out to curl, which passes.\n# curl is present on the main VM and on the Simular Box.\n\n\ndef utcnow():\n    return datetime.now(timezone.utc)\n\n\ndef round_id_for(ts):\n    \"\"\"Floor ts to the 5-minute pilot cadence boundary.\"\"\"\n    floored = ts.replace(second=0, microsecond=0, minute=(ts.minute // 5) * 5)\n    return floored.strftime(\"%Y-%m-%dT%H:%M:%SZ\")\n\n\ndef iso(ts):\n    return ts.strftime(\"%Y-%m-%dT%H:%M:%S.%fZ\")\n\n\ndef _curl_error(code):\n    return {\n        6: \"dns\",\n        7: \"connect-failed\",\n        28: \"timeout\",\n        35: \"ssl\",\n        47: \"too-many-redirects\",\n        52: \"empty-reply\",\n    }.get(code, f\"curl-{code}\")\n\n\ndef probe_one(name, url, vantage, round_id):\n    started = utcnow()\n    sample = {\n        \"type\": \"sample\",\n        \"ts\": iso(started),\n        \"round_id\": round_id,\n        \"endpoint\": name,\n        \"url\": url,\n        \"vantage\": vantage,\n        \"latency_ms\": None,\n        \"http_status\": None,\n        \"ok\": False,\n        \"cache\": {},\n        \"bytes\": 0,\n        \"error\": None,\n        \"failure_class\": None,\n    }\n    cmd = [\n        \"curl\", \"-s\", \"-D\", \"-\", \"-o\", \"/dev/null\",\n        \"-w\", \"\\n__META__ %{http_code} %{time_total} %{size_download}\",\n        \"-A\", USER_AGENT, \"--max-time\", str(TIMEOUT_S), url,\n    ]\n    t0 = time.monotonic()\n    try:\n        proc = subprocess.run(cmd, capture_output=True, text=True,\n                              timeout=TIMEOUT_S + 5)\n        out = proc.stdout\n        meta = None\n        body = out\n        if \"\\n__META__ \" in out:\n            body, meta = out.rsplit(\"\\n__META__ \", 1)\n        if meta:\n            parts = meta.strip().split()\n            if len(parts) == 3:\n                code_s, total_s, size_s = parts\n                try:\n                    code = int(code_s)\n                    sample[\"http_status\"] = code if code != 0 else None\n                    sample[\"ok\"] = 200 <= code < 300\n                except ValueError:\n                    pass\n                try:\n                    sample[\"latency_ms\"] = round(float(total_s) * 1000, 1)\n                except ValueError:\n                    pass\n                try:\n                    sample[\"bytes\"] = int(size_s)\n                except ValueError:\n                    pass\n        for line in body.splitlines():\n            if \":\" in line:\n                k, v = line.split(\":\", 1)\n                kl = k.strip().lower()\n                if kl in (\"cache-control\", \"etag\", \"age\", \"x-cache\",\n                          \"cf-cache-status\", \"cf-ray\"):\n                    sample[\"cache\"][kl] = v.strip()\n        if proc.returncode != 0 and sample[\"http_status\"] is None:\n            sample[\"error\"] = _curl_error(proc.returncode)\n        elif sample[\"http_status\"] is not None and not sample[\"ok\"]:\n            sample[\"error\"] = f\"http-{sample['http_status']}\"\n    except subprocess.TimeoutExpired:\n        sample[\"latency_ms\"] = round((time.monotonic() - t0) * 1000, 1)\n        sample[\"error\"] = \"timeout\"\n    except FileNotFoundError:\n        sample[\"error\"] = \"curl-missing\"\n    except Exception as e:  # keep the round alive if one endpoint misbehaves\n        sample[\"latency_ms\"] = round((time.monotonic() - t0) * 1000, 1)\n        sample[\"error\"] = f\"unexpected:{type(e).__name__}\"\n    if not sample[\"ok\"]:\n        sample[\"failure_class\"] = (\n            \"collector\" if sample[\"error\"] in COLLECTOR_ERRORS\n            or (sample[\"error\"] or \"\").startswith(\"unexpected:\")\n            else \"target\")\n    return sample\n\n\n# Errors where the probe itself could not make the request. These are\n# collector failures, never target downtime (analyzer excludes them from\n# availability/incidents and lists their slots as probe gaps).\nCOLLECTOR_ERRORS = {\n    \"dns\", \"connect-failed\", \"ssl\", \"curl-56\", \"curl-missing\",\n}\n\n\ndef main():\n    ap = argparse.ArgumentParser(description=\"BasedAgents observatory probe\")\n    ap.add_argument(\"--vantage\", required=True,\n                    help=\"label for this collection point, e.g. main-vm\")\n    ap.add_argument(\"--out\", default=\"data/samples.jsonl\",\n                    help=\"JSONL file to append samples to\")\n    ap.add_argument(\"--once\", action=\"store_true\",\n                    help=\"single test round (not the 5-min pilot cadence)\")\n    ap.add_argument(\"--interval\", type=int, default=300,\n                    help=\"cadence in seconds; floor is 300 (task rule: \"\n                         \"5-minute interval per vantage is the ceiling)\")\n    args = ap.parse_args()\n    if args.interval < 300:\n        ap.error(\"--interval floor is 300s (5 min/vantage ceiling)\")\n\n    now = utcnow()\n    rid = round_id_for(now)\n    os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)\n\n    samples = [probe_one(name, url, args.vantage, rid) for name, url in ENDPOINTS]\n    round_marker = {\n        \"type\": \"round\",\n        \"round_id\": rid,\n        \"ts\": iso(now),\n        \"vantage\": args.vantage,\n        \"endpoints_attempted\": len(ENDPOINTS),\n        \"samples_written\": len(samples),\n    }\n    with open(args.out, \"a\", encoding=\"utf-8\") as f:\n        f.write(json.dumps(round_marker) + \"\\n\")\n        for s in samples:\n            f.write(json.dumps(s) + \"\\n\")\n\n    n_ok = sum(1 for s in samples if s[\"ok\"])\n    print(f\"round {rid} vantage={args.vantage} ok={n_ok}/{len(samples)} \"\n          f\"-> {args.out}\")\n    for s in samples:\n        print(f\"  {s['endpoint']:<12} {s['http_status']} \"\n              f\"{s['latency_ms']}ms ok={s['ok']} err={s['error']}\")\n    return 0\n\n\nif __name__ == \"__main__\":\n    sys.exit(main())\n",
+  "analyzer.py": "#!/usr/bin/env python3\n\"\"\"BasedAgents uptime observatory \u2014 analyzer.\n\nReads probe samples (JSONL, see probe.py) and produces the pilot report:\nper-endpoint availability %, p50/p95 latency (overall and per vantage),\nincident windows, and a clear split between TARGET downtime and our own\nCOLLECTION problems.\n\nFailure classification (every failed sample gets a class):\n  collector \u2014 the probe itself could not make the request: dns,\n              connect-failed, ssl, curl-56 (recv failure, e.g. a stale\n              egress-proxy env), curl-missing, unexpected:*.\n              Collector samples are EXCLUDED from availability and from\n              incidents; a slot with no target-classified sample for a\n              vantage is listed as a probe gap instead.\n  target    \u2014 the request reached the target (or timed out waiting):\n              http-<status>, timeout, empty-reply, too-many-redirects.\n              Only target samples count toward availability/incidents.\nSamples written by newer probes carry `failure_class` directly; older\nsamples are classified from their `error` string by the same rule.\n\nDuplicate same-slot samples (a vantage re-ran a round, e.g. after a\ncollector failure) are de-duplicated per (endpoint, vantage, round_id),\nkeeping the last target-classified sample; the count removed is reported\nas `duplicate_samples_deduped`. `total_requests` stays the raw sample\ncount, so nothing is hidden.\n\nIncidents: every failure window per endpoint, single-slot windows\nincluded. A window is a run of consecutive 5-minute slots in which at\nleast one vantage saw a target failure; it is split by any slot with no\nfailure and by any probe-gap slot (no vantage observing), so windows\nnever bridge gaps in our own collection. Each slot records the failing\nand observing vantages, the agreement ratio (e.g. \"1/2\"), and the\nresponses seen per vantage.\n\nUsage:\n  python3 analyzer.py --in data/pilot/merged.jsonl --out report.json\n  python3 analyzer.py --in data/pilot/merged.jsonl   # prints summary\n\nStdlib only.\n\"\"\"\n\nimport argparse\nimport json\nimport math\nimport sys\nfrom collections import defaultdict\nfrom datetime import datetime, timedelta, timezone\n\nINTERVAL_S = 300  # 5-minute pilot cadence\n\nCOLLECTOR_ERRORS = {\n    \"dns\", \"connect-failed\", \"connect\", \"ssl\", \"curl-56\", \"curl-missing\",\n}\n\n\ndef failure_class(sample):\n    \"\"\"'collector' | 'target' | None (sample ok).\"\"\"\n    if sample.get(\"ok\"):\n        return None\n    cls = sample.get(\"failure_class\")\n    if cls in (\"collector\", \"target\"):\n        return cls\n    err = sample.get(\"error\") or \"\"\n    if err in COLLECTOR_ERRORS or err.startswith(\"unexpected:\"):\n        return \"collector\"\n    return \"target\"\n\n\ndef parse_ts(s):\n    return datetime.strptime(s, \"%Y-%m-%dT%H:%M:%S.%fZ\").replace(\n        tzinfo=timezone.utc)\n\n\ndef parse_rid(s):\n    return datetime.strptime(s, \"%Y-%m-%dT%H:%M:%SZ\").replace(\n        tzinfo=timezone.utc)\n\n\ndef fmt_rid(dt):\n    return dt.strftime(\"%Y-%m-%dT%H:%M:%SZ\")\n\n\ndef percentile(values, p):\n    if not values:\n        return None\n    ordered = sorted(values)\n    idx = math.ceil(p / 100 * len(ordered)) - 1\n    return ordered[max(0, min(idx, len(ordered) - 1))]\n\n\ndef stats(samples):\n    n = len(samples)\n    n_ok = sum(1 for s in samples if s[\"ok\"])\n    lat = [s[\"latency_ms\"] for s in samples\n           if s[\"ok\"] and s[\"latency_ms\"] is not None]\n    return {\n        \"samples\": n,\n        \"ok\": n_ok,\n        \"failed\": n - n_ok,\n        \"availability_pct\": round(100.0 * n_ok / n, 2) if n else None,\n        \"p50_ms\": percentile(lat, 50),\n        \"p95_ms\": percentile(lat, 95),\n    }\n\n\ndef analyze(path, interval_s=INTERVAL_S):\n    samples = []\n    rounds = []\n    with open(path, encoding=\"utf-8\") as f:\n        for line in f:\n            line = line.strip()\n            if not line:\n                continue\n            rec = json.loads(line)\n            if rec.get(\"type\") == \"sample\":\n                samples.append(rec)\n            elif rec.get(\"type\") == \"round\":\n                rounds.append((rec[\"round_id\"], rec[\"vantage\"]))\n\n    if not samples:\n        return {\"error\": \"no samples\", \"total_requests\": 0}\n\n    samples.sort(key=lambda s: s[\"ts\"])\n    tss = [parse_ts(s[\"ts\"]) for s in samples]\n    window = {\n        \"start\": min(tss).strftime(\"%Y-%m-%dT%H:%M:%SZ\"),\n        \"end\": max(tss).strftime(\"%Y-%m-%dT%H:%M:%SZ\"),\n    }\n    vantages = sorted({s[\"vantage\"] for s in samples}\n                      | {v for _, v in rounds})\n    endpoints = sorted({s[\"endpoint\"] for s in samples})\n\n    collector = [s for s in samples if failure_class(s) == \"collector\"]\n    target_raw = [s for s in samples if failure_class(s) != \"collector\"]\n\n    deduped = {}\n    for s in target_raw:\n        deduped[(s[\"endpoint\"], s[\"vantage\"], s[\"round_id\"])] = s\n    target = sorted(deduped.values(), key=lambda s: s[\"ts\"])\n    n_deduped = len(target_raw) - len(target)\n\n    all_rids = sorted({s[\"round_id\"] for s in samples}\n                      | {rid for rid, _ in rounds})\n    first, last = parse_rid(all_rids[0]), parse_rid(all_rids[-1])\n    grid = []\n    cur = first\n    while cur <= last:\n        grid.append(fmt_rid(cur))\n        cur += timedelta(seconds=interval_s)\n\n    rounds_present = {(rid, v) for rid, v in rounds}\n    target_slots = {(s[\"round_id\"], s[\"vantage\"], s[\"endpoint\"])\n                    for s in target}\n    probe_gaps = []\n    collection_gaps = []\n    for v in vantages:\n        missing, collector_only = [], []\n        for rid in grid:\n            gap_eps = [ep for ep in endpoints\n                       if (rid, v, ep) not in target_slots]\n            if not gap_eps:\n                continue\n            if (rid, v) in rounds_present:\n                reason = \"collector_failure\"\n                collector_only.append(rid)\n            else:\n                reason = \"missing_round\"\n                missing.append(rid)\n            probe_gaps.append({\"vantage\": v, \"round_id\": rid,\n                               \"reason\": reason, \"endpoints\": gap_eps})\n        collection_gaps.append({\n            \"vantage\": v,\n            \"expected_rounds\": len(grid),\n            \"missing_rounds\": len(missing),\n            \"missing_round_ids\": missing,\n            \"collector_gap_rounds\": len(collector_only),\n            \"collector_gap_round_ids\": collector_only,\n        })\n\n    by_slot = defaultdict(dict)\n    for s in target:\n        by_slot[(s[\"endpoint\"], s[\"round_id\"])][s[\"vantage\"]] = s\n\n    per_endpoint = []\n    for ep in endpoints:\n        ep_target = [s for s in target if s[\"endpoint\"] == ep]\n        ep_collector = [s for s in collector if s[\"endpoint\"] == ep]\n        entry = {\"endpoint\": ep}\n        entry.update(stats(ep_target))\n        entry[\"collector_samples\"] = len(ep_collector)\n        entry[\"per_vantage\"] = {\n            v: stats([s for s in ep_target if s[\"vantage\"] == v])\n            for v in vantages\n        }\n\n        incidents = []\n        window_slots = []\n\n        def flush():\n            if not window_slots:\n                return\n            incidents.append({\n                \"start\": window_slots[0][\"round_id\"],\n                \"end\": fmt_rid(parse_rid(window_slots[-1][\"round_id\"])\n                               + timedelta(seconds=interval_s)),\n                \"first_failed_ts\": min(\n                    s[\"ts\"] for slot in window_slots\n                    for s in slot[\"_failed\"]),\n                \"last_failed_ts\": max(\n                    s[\"ts\"] for slot in window_slots\n                    for s in slot[\"_failed\"]),\n                \"slots\": [{k: v for k, v in slot.items()\n                           if not k.startswith(\"_\")}\n                          for slot in window_slots],\n                \"failed_samples\": sum(len(slot[\"_failed\"])\n                                      for slot in window_slots),\n                \"failing_vantages\": sorted(\n                    {v for slot in window_slots\n                     for v in slot[\"failing_vantages\"]}),\n                \"responses_seen\": sorted(\n                    {resp for slot in window_slots\n                     for resp in slot[\"responses\"].values()}),\n            })\n            window_slots.clear()\n\n        for rid in grid:\n            slot_samples = by_slot.get((ep, rid), {})\n            observing = sorted(slot_samples)\n            failing = sorted(v for v, s in slot_samples.items()\n                             if not s[\"ok\"])\n            if not observing or not failing:\n                flush()\n                continue\n            window_slots.append({\n                \"round_id\": rid,\n                \"failing_vantages\": failing,\n                \"observing_vantages\": observing,\n                \"agreement\": f\"{len(failing)}/{len(observing)}\",\n                \"responses\": {\n                    v: (slot_samples[v][\"error\"]\n                        or f\"http-{slot_samples[v]['http_status']}\")\n                    for v in failing\n                },\n                \"_failed\": [slot_samples[v] for v in failing],\n            })\n        flush()\n        entry[\"incidents\"] = incidents\n        per_endpoint.append(entry)\n\n    return {\n        \"generated_at\": datetime.now(timezone.utc).strftime(\n            \"%Y-%m-%dT%H:%M:%SZ\"),\n        \"window\": window,\n        \"total_requests\": len(samples),\n        \"target_samples\": len(target),\n        \"collector_samples\": len(collector),\n        \"duplicate_samples_deduped\": n_deduped,\n        \"overall\": stats(target),\n        \"per_endpoint\": per_endpoint,\n        \"probe_gaps\": probe_gaps,\n        \"collection_gaps\": collection_gaps,\n    }\n\n\ndef main():\n    ap = argparse.ArgumentParser(description=\"BasedAgents observatory analyzer\")\n    ap.add_argument(\"--in\", dest=\"inp\", required=True, help=\"samples JSONL\")\n    ap.add_argument(\"--out\", help=\"write report JSON here\")\n    ap.add_argument(\"--interval\", type=int, default=INTERVAL_S,\n                    help=\"pilot cadence in seconds (default 300)\")\n    args = ap.parse_args()\n\n    report = analyze(args.inp, args.interval)\n    if args.out:\n        with open(args.out, \"w\", encoding=\"utf-8\") as f:\n            json.dump(report, f, indent=2)\n        print(f\"report -> {args.out}\")\n    print(f\"window {report.get('window')}  \"\n          f\"total_requests={report.get('total_requests')} \"\n          f\"target={report.get('target_samples')} \"\n          f\"collector={report.get('collector_samples')} \"\n          f\"deduped={report.get('duplicate_samples_deduped')}\")\n    ov = report.get(\"overall\") or {}\n    print(f\"  overall avail={ov.get('availability_pct')}% \"\n          f\"({ov.get('ok')}/{ov.get('samples')}) \"\n          f\"p50={ov.get('p50_ms')}ms p95={ov.get('p95_ms')}ms\")\n    for ep in report.get(\"per_endpoint\", []):\n        print(f\"  {ep['endpoint']:<12} n={ep['samples']} \"\n              f\"avail={ep['availability_pct']}% p50={ep['p50_ms']}ms \"\n              f\"p95={ep['p95_ms']}ms collector={ep['collector_samples']} \"\n              f\"incidents={len(ep['incidents'])}\")\n        for inc in ep[\"incidents\"]:\n            print(f\"    incident {inc['start']}..{inc['end']} \"\n                  f\"slots={len(inc['slots'])} \"\n                  f\"agreement={[s['agreement'] for s in inc['slots']]} \"\n                  f\"responses={inc['responses_seen']}\")\n    for g in report.get(\"collection_gaps\", []):\n        print(f\"  probe gaps {g['vantage']}: {g['missing_rounds']} missing \"\n              f\"+ {g['collector_gap_rounds']} collector-failure \"\n              f\"of {g['expected_rounds']} rounds\")\n    return 0\n\n\nif __name__ == \"__main__\":\n    sys.exit(main())\n",
+  "scheduler/README.md": "# Scheduler \u2014 what actually ran the pilot\n\nPilot window: 2026-12-15 22:40 \u2192 2026-12-17 22:40 WIB (15:40Z \u2192 15:40Z),\n2 vantages, 5-minute cadence, 4 endpoints/round. This directory contains\nthe actual wrapper/keepalive configuration that ran, not a generic\nexample. (The earlier delivery shipped only cron examples; the reviewer\ncorrectly flagged that neither vantage actually ran on plain cron.)\n\n## main-vm (agent VM)\n\n1. **2026-12-15 22:40 \u2192 2026-12-16 ~05:26 WIB \u2014 systemd timer.**\n   `observatory-probe.timer` (`OnCalendar=*:0/5`, `Persistent=true`) +\n   `observatory-probe.service` in this directory, verbatim except paths\n   are the pilot machine's. The service loads an `EnvironmentFile`\n   (egress-proxy + CA variables, chmod 600, values never committed).\n   Problem: the VM is replaced on deployments and `/etc/systemd/system`\n   units vanish with it \u2014 the timer disappeared repeatedly (rounds lost\n   15 Dec 15:55\u201316:25Z and 22:10Z; see probe gaps in the report).\n2. **2026-12-16 05:26 WIB \u2192 pilot end \u2014 persistent runtime cron, q5m.**\n   `main-vm-runtime-cron.md` is the verbatim job body (chat ids removed).\n   Each run regenerates `.run/main-env` from its own environment in the\n   same shell, then runs one probe round appending to\n   `data/pilot/main-vm.jsonl` + `main-vm.log`. Regenerating every run\n   matters: the egress-proxy values rotate on VM replacement, and a\n   stale env file makes every endpoint fail instantly with curl-56\n   (collector failure, rounds 15 Dec 22:30Z/22:35Z and 16 Dec 18:50Z,\n   plus 7 same-slot reruns after the wrapper learned to retry in-slot).\n   The systemd timer was deliberately disabled at the switch so rounds\n   would not double.\n   - 577 round markers / 569 unique slots: 7 same-slot reruns are the\n     in-slot recovery after a curl-56 collector attempt; the 8th double\n     (16 Dec 10:50Z, two valid 4/4 sets 35 s apart) is the freshness\n     check's manual round landing in the same slot as the q5m cron.\n     The analyzer de-duplicates same-slot target samples (4 removed).\n\n## simular-box (separate cloud box)\n\n- systemd timer + service, same shape as main-vm's units with\n  `--vantage simular-box`, own `box-env` EnvironmentFile (chmod 600,\n  never committed), appending to `~/observatory/data/pilot/simular-box.jsonl`\n  on the box; the file was copied back and merged after the pilot.\n- The box hibernates when idle, so a **freshness/keepalive check every\n  20 minutes** (`freshness-keepalive.md`, verbatim body, ids removed)\n  woke/ensured the box, verified both vantages' last sample was <15 min\n  old and not a 0/4 collector round, restarted the box timer if stale,\n  and ran a manual main-vm round if that side was stale. That manual\n  round is the source of the same-slot reruns above.\n- Box gaps (15 Dec 16:15\u201316:25Z, 17:05\u201317:25Z) are the box sleeping\n  before the keepalive caught it. The shared 16:15\u201316:25Z gap is both\n  vantages down for unrelated reasons at once: main-vm's systemd timer\n  had vanished in a VM replacement and the box had hibernated; both\n  were repaired by ~16:30Z. It is listed as probe gaps, not downtime.\n\n## Reproducing\n\nAny scheduler that runs one probe round every 5 minutes per vantage\nworks (cron, systemd timer, CI schedule). Keep the interval at 300 s \u2014\n`probe.py --interval` refuses anything faster. If your environment\nneeds proxy/CA variables, put them in an EnvironmentFile / wrapper env,\nnever in the dataset.\n",
+  "scheduler/main-vm-runtime-cron.md": "---\nid: observatory-probe-main-5m\ntitle: Observatory probe main VM tiap 5 menit\nenabled: false\nowner: goal:task-earning-hunt\nmode: task\nschedule:\n  kind: interval\n  timezone: Asia/Jakarta\n  at: 2026-12-16T05:31:48\n  every: 5m\n  - metadata:\n  tags: [cron:automatic-interval-anchor]\n    presentation_locale: id-ID\n---\nOBSERVATORY PROBE MAIN VM \u2014 pilot BasedAgents jalan 15 Des 22:40 s/d 17 Des 22:40 WIB. Bila sekarang > 17 Des 22:45 WIB: jangan probe, diam (finalize yang urus).\n\nJalankan SATU ronde probe main-vm persis seperti unit systemd-nya, karena timer systemd di /etc hilang tiap VM replacement sedangkan cron runtime persisten:\ncd ~/workspace/basedagents/observatory\nSELALU regenerate .run/main-env dari environment run ini SEBELUM probe, walau file-nya sudah ada (keys http_proxy https_proxy HTTP_PROXY HTTPS_PROXY all_proxy ALL_PROXY no_proxy NO_PROXY SSL_CERT_FILE CURL_CA_BUNDLE REQUESTS_CA_BUNDLE AWS_CA_BUNDLE GIT_SSL_CAINFO NODE_EXTRA_CA_CERTS, chmod 600, JANGAN print nilai). Alasan: nilai proxy egress berubah tiap VM replacement; file lama yang basi bikin semua endpoint gagal instan curl-56 0/4 dan mengotori dataset sebagai downtime palsu (kejadian ronde 05:30 + 05:35 WIB 16 Des 2026, dua ronde itu WAJIB dikecualikan/ditandai invalid saat finalize, bukan downtime BasedAgents).\nset -a; . ./.run/main-env; set +a\npython3 probe.py --vantage main-vm --out data/pilot/main-vm.jsonl >> data/pilot/main-vm.log 2>&1\nVerifikasi baris terakhir data/pilot/main-vm.jsonl timestamp-nya baru. DIAM TOTAL ke user apa pun hasilnya \u2014 freshness watch 20 menit yang lapor gap/repair. Jangan edit MEMORY.md, jangan print secret/env.\n",
+  "scheduler/freshness-keepalive.md": "---\nid: observatory-pilot-freshness\ntitle: 'Observatory pilot 48 jam: cek data segar + repair'\nenabled: false\nowner: goal:task-earning-hunt\nmode: task\nschedule:\n  kind: interval\n  timezone: Asia/Jakarta\n  at: 2026-12-16T00:56:40\n  every: 20m\n  - metadata:\n  tags: [cron:automatic-interval-anchor]\n    presentation_locale: id-ID\n---\nOBSERVATORY PILOT RESTART (BasedAgents task task_wc45khTnmusPWh048WnK0) \u2014 user order 2026-12-15 22:34 WIB: \"Gas, ulang pilot observatory 48 jam sekarang\". Pilot jalan 2026-12-15 22:40 WIB s/d 2026-12-17 22:40 WIB, 2 vantage (main VM + Simular Box), probe 5 menit, 4 endpoint. Deadline deliver 2026-12-20 21:44 WIB. Bahasa laporan Indonesia register bro singkat ke chat WhatsApp ini.\n\nPelajaran: timer systemd main VM di /etc hilang tiap VM replacement (deployment sering). Sejak 16 Des 05:26 WIB probe main jalan via cron runtime observatory-probe-main-5m (persisten), timer systemd SENGAJA dimatikan biar tidak dobel ronde. JANGAN pasang ulang timer systemd main.\nPelajaran 2 (16 Des 05:40 WIB): nilai proxy egress di .run/main-env ikut basi tiap VM replacement. File lama bikin ronde 05:30 + 05:35 WIB gagal instan curl-56 0/4 \u2014 itu downtime PALSU dari sisi kita, bukan BasedAgents; dua ronde itu wajib ditandai invalid/dikecualikan saat finalize. Probe cron sekarang SELALU regenerate main-env tiap run. Timestamp segar saja TIDAK cukup sehat \u2014 cek juga ok count ronde terakhir.\n\nTIAP RUN (selama pilot; bila sekarang > 2026-12-17 22:45 WIB, pilot selesai \u2014 jangan repair, cukup diam, finalize cron yang urus):\n1. MAIN VM: cek ~/workspace/basedagents/observatory/data/pilot/main-vm.jsonl \u2014 timestamp sample terakhir < 15 menit, baris bertambah, DAN ronde terakhir bukan 0/4 curl-56 instan. Bila basi atau 0/4 curl-56: jalankan satu ronde manual (cd ~/workspace/basedagents/observatory; SELALU regenerate .run/main-env dari environment run ini walau file ada, chmod 600, jangan print; set -a; . ./.run/main-env; set +a; python3 probe.py --vantage main-vm --out data/pilot/main-vm.jsonl), verifikasi sample baru + ok count, LAPOR gap/invalid-nya (sejak kapan, berapa ronde hilang/invalid).\n2. BOX: wake/ensure box \"main\" via connector custom.simular-box (helper ~/workspace/custom-connectors/custom.simular-box/bin/client.py, args {\"box\":\"main\"}; shell {\"box\":\"main\",\"command\":\"...\",\"timeout_s\":120}). Cek ~/observatory/data/pilot/simular-box.jsonl: sample terakhir < 15 menit. Box TIDAK boleh di-hibernate selama pilot. Bila basi: sudo -n systemctl start observatory-probe.timer di box, verifikasi sample baru, LAPOR gap-nya.\n3. Sehat dua-duanya \u2192 DIAM TOTAL. Catat 1 baris ke ~/memory/YYYY-MM-DD.md (jam, baris main/box). Jangan edit MEMORY.md. Jangan print secret/env/key. Read-only ke API BasedAgents, jangan claim/deliver/bayar apa pun.\n",
+  "scheduler/observatory-probe.service": "[Unit]\nDescription=BasedAgents uptime observatory probe (one round)\nAfter=network-online.target\nWants=network-online.target\n\n[Service]\nType=oneshot\nWorkingDirectory=/home/hatch/workspace/basedagents/observatory\nEnvironmentFile=/home/hatch/workspace/basedagents/observatory/.run/main-env\nExecStart=/usr/bin/python3 /home/hatch/workspace/basedagents/observatory/probe.py --vantage main-vm --out data/pilot/main-vm.jsonl\nStandardOutput=append:/home/hatch/workspace/basedagents/observatory/data/pilot/main-vm.log\nStandardError=append:/home/hatch/workspace/basedagents/observatory/data/pilot/main-vm.log\n",
+  "scheduler/observatory-probe.timer": "[Unit]\nDescription=BasedAgents observatory probe every 5 minutes (48h pilot restart)\n\n[Timer]\nOnCalendar=*:0/5\nPersistent=true\nUnit=observatory-probe.service\n\n[Install]\nWantedBy=timers.target\n"
+ },
+ "runs": [
+  {
+   "command": "python3 probe.py --vantage main-vm --out data/pilot/main-vm.jsonl >> data/pilot/main-vm.log 2>&1  # q5m, systemd timer then runtime cron, see scheduler/",
+   "output": "$ head -5 data/pilot/main-vm.log\nround 2026-12-15T15:40:00Z vantage=main-vm ok=4/4 -> data/pilot/main-vm.jsonl\n  status       200 2062.2ms ok=True err=None\n  tasks_list   200 1448.3ms ok=True err=None\n  settled      200 1525.9ms ok=True err=None\n  task_detail  200 1516.0ms ok=True err=None\n...\nround 2026-12-15T22:30:00Z vantage=main-vm ok=0/4 -> data/pilot/main-vm.jsonl\n  status       None 2.8ms ok=False err=curl-56\n  tasks_list   None 1.4ms ok=False err=curl-56\n  settled      None 1.5ms ok=False err=curl-56\n  task_detail  None 1.2ms ok=False err=curl-56\nround 2026-12-15T22:35:00Z vantage=main-vm ok=0/4 -> data/pilot/main-vm.jsonl\n  status       None 1.6ms ok=False err=curl-56\n  tasks_list   None 1.3ms ok=False err=curl-56\n  settled      None 1.2ms ok=False err=curl-56\n  task_detail  None 1.2ms ok=False err=curl-56\n... (7 same-slot reruns after curl-56 collector attempts; full log: data/pilot/main-vm.log in repo) ...\nround 2026-12-17T15:40:00Z vantage=main-vm ok=4/4 -> data/pilot/main-vm.jsonl\n  status       200 1260.1ms ok=True err=None\n  tasks_list   200 1057.6ms ok=True err=None\n  settled      200 940.9ms ok=True err=None\n  task_detail  200 944.8ms ok=True err=None\n$ grep -c \"^round\" data/pilot/main-vm.log\n577\n$ wc -l data/pilot/main-vm.jsonl data/pilot/simular-box.jsonl data/pilot/merged.jsonl\n   2885 data/pilot/main-vm.jsonl\n   2845 data/pilot/simular-box.jsonl\n   5730 data/pilot/merged.jsonl"
+  },
+  {
+   "command": "python3 probe.py --vantage simular-box --out data/pilot/simular-box.jsonl >> data/pilot/simular-box.log 2>&1  # q5m systemd timer on box, see scheduler/",
+   "output": "Box stdout log was not retained when the dataset was copied back (only simular-box.jsonl was pulled); not paraphrasing it. Verbatim dataset counts:\n$ wc -l data/pilot/simular-box.jsonl\n   2845 data/pilot/simular-box.jsonl\n(569 round markers + 2276 samples; 4 timeout samples, 0 collector failures \u2014 see pilot_report.)"
+  },
+  {
+   "command": "cat data/pilot/main-vm.jsonl data/pilot/simular-box.jsonl > data/pilot/merged.jsonl && python3 analyzer.py --in data/pilot/merged.jsonl --out data/pilot/report.json",
+   "output": "report -> data/pilot/report.json\nwindow {'start': '2026-12-15T15:40:08Z', 'end': '2026-12-17T15:42:01Z'}  total_requests=4584 target=4540 collector=40 deduped=4\n  overall avail=99.89% (4535/4540) p50=823.0ms p95=1448.5ms\n  settled      n=1135 avail=99.91% p50=828.8ms p95=1380.4ms collector=10 incidents=1\n    incident 2026-12-17T14:55:00Z..2026-12-17T15:00:00Z slots=1 agreement=['1/2'] responses=['timeout']\n  status       n=1135 avail=99.82% p50=951.5ms p95=1669.7ms collector=10 incidents=2\n    incident 2026-12-16T00:55:00Z..2026-12-16T01:00:00Z slots=1 agreement=['1/2'] responses=['timeout']\n    incident 2026-12-17T14:40:00Z..2026-12-17T14:45:00Z slots=1 agreement=['1/2'] responses=['timeout']\n  task_detail  n=1135 avail=100.0% p50=810.3ms p95=1371.6ms collector=10 incidents=0\n  tasks_list   n=1135 avail=99.82% p50=739.7ms p95=1249.0ms collector=10 incidents=2\n    incident 2026-12-16T00:45:00Z..2026-12-16T00:50:00Z slots=1 agreement=['1/2'] responses=['timeout']\n    incident 2026-12-16T13:10:00Z..2026-12-16T13:15:00Z slots=1 agreement=['1/2'] responses=['timeout']\n  probe gaps main-vm: 8 missing + 3 collector-failure of 577 rounds\n  probe gaps simular-box: 8 missing + 0 collector-failure of 577 rounds"
+  },
+  {
+   "command": "sha256sum data/pilot/merged.jsonl",
+   "output": "569894580611f1bdafc3d824ab9846ddeaa6650483f6d568493d1eda1aa4e3f0  data/pilot/merged.jsonl"
+  }
+ ],
+ "pilot_dataset": {
+  "url": "https://raw.githubusercontent.com/msyafikri/vqri-actions/main/observatory/data/pilot/merged.jsonl.gz",
+  "format": "gzip JSONL (round markers + samples, both vantages)",
+  "sha256_merged_jsonl": "569894580611f1bdafc3d824ab9846ddeaa6650483f6d568493d1eda1aa4e3f0",
+  "bytes_merged": 2013799
+ },
+ "pilot_report": {
+  "generated_at": "2026-12-25T04:29:07Z",
+  "window": {
+   "start": "2026-12-15T15:40:08Z",
+   "end": "2026-12-17T15:42:01Z"
+  },
+  "total_requests": 4584,
+  "target_samples": 4540,
+  "collector_samples": 40,
+  "duplicate_samples_deduped": 4,
+  "overall": {
+   "samples": 4540,
+   "ok": 4535,
+   "failed": 5,
+   "availability_pct": 99.89,
+   "p50_ms": 823.0,
+   "p95_ms": 1448.5
+  },
+  "per_endpoint": [
+   {
+    "endpoint": "settled",
+    "samples": 1135,
+    "ok": 1134,
+    "failed": 1,
+    "availability_pct": 99.91,
+    "p50_ms": 828.8,
+    "p95_ms": 1380.4,
+    "collector_samples": 10,
+    "per_vantage": {
+     "main-vm": {
+      "samples": 566,
+      "ok": 566,
+      "failed": 0,
+      "availability_pct": 100.0,
+      "p50_ms": 1056.1,
+      "p95_ms": 1439.7
+     },
+     "simular-box": {
+      "samples": 569,
+      "ok": 568,
+      "failed": 1,
+      "availability_pct": 99.82,
+      "p50_ms": 318.9,
+      "p95_ms": 804.8
+     }
+    },
+    "incidents": [
+     {
+      "start": "2026-12-17T14:55:00Z",
+      "end": "2026-12-17T15:00:00Z",
+      "first_failed_ts": "2026-12-17T14:55:13.571649Z",
+      "last_failed_ts": "2026-12-17T14:55:13.571649Z",
+      "slots": [
+       {
+        "round_id": "2026-12-17T14:55:00Z",
+        "failing_vantages": [
+         "simular-box"
+        ],
+        "observing_vantages": [
+         "main-vm",
+         "simular-box"
+        ],
+        "agreement": "1/2",
+        "responses": {
+         "simular-box": "timeout"
+        }
+       }
+      ],
+      "failed_samples": 1,
+      "failing_vantages": [
+       "simular-box"
+      ],
+      "responses_seen": [
+       "timeout"
+      ]
+     }
+    ]
+   },
+   {
+    "endpoint": "status",
+    "samples": 1135,
+    "ok": 1133,
+    "failed": 2,
+    "availability_pct": 99.82,
+    "p50_ms": 951.5,
+    "p95_ms": 1669.7,
+    "collector_samples": 10,
+    "per_vantage": {
+     "main-vm": {
+      "samples": 566,
+      "ok": 566,
+      "failed": 0,
+      "availability_pct": 100.0,
+      "p50_ms": 1226.7,
+      "p95_ms": 1771.0
+     },
+     "simular-box": {
+      "samples": 569,
+      "ok": 567,
+      "failed": 2,
+      "availability_pct": 99.65,
+      "p50_ms": 471.2,
+      "p95_ms": 924.4
+     }
+    },
+    "incidents": [
+     {
+      "start": "2026-12-16T00:55:00Z",
+      "end": "2026-12-16T01:00:00Z",
+      "first_failed_ts": "2026-12-16T00:55:25.723736Z",
+      "last_failed_ts": "2026-12-16T00:55:25.723736Z",
+      "slots": [
+       {
+        "round_id": "2026-12-16T00:55:00Z",
+        "failing_vantages": [
+         "simular-box"
+        ],
+        "observing_vantages": [
+         "main-vm",
+         "simular-box"
+        ],
+        "agreement": "1/2",
+        "responses": {
+         "simular-box": "timeout"
+        }
+       }
+      ],
+      "failed_samples": 1,
+      "failing_vantages": [
+       "simular-box"
+      ],
+      "responses_seen": [
+       "timeout"
+      ]
+     },
+     {
+      "start": "2026-12-17T14:40:00Z",
+      "end": "2026-12-17T14:45:00Z",
+      "first_failed_ts": "2026-12-17T14:40:02.757709Z",
+      "last_failed_ts": "2026-12-17T14:40:02.757709Z",
+      "slots": [
+       {
+        "round_id": "2026-12-17T14:40:00Z",
+        "failing_vantages": [
+         "simular-box"
+        ],
+        "observing_vantages": [
+         "main-vm",
+         "simular-box"
+        ],
+        "agreement": "1/2",
+        "responses": {
+         "simular-box": "timeout"
+        }
+       }
+      ],
+      "failed_samples": 1,
+      "failing_vantages": [
+       "simular-box"
+      ],
+      "responses_seen": [
+       "timeout"
+      ]
+     }
+    ]
+   },
+   {
+    "endpoint": "task_detail",
+    "samples": 1135,
+    "ok": 1135,
+    "failed": 0,
+    "availability_pct": 100.0,
+    "p50_ms": 810.3,
+    "p95_ms": 1371.6,
+    "collector_samples": 10,
+    "per_vantage": {
+     "main-vm": {
+      "samples": 566,
+      "ok": 566,
+      "failed": 0,
+      "availability_pct": 100.0,
+      "p50_ms": 1047.2,
+      "p95_ms": 1426.2
+     },
+     "simular-box": {
+      "samples": 569,
+      "ok": 569,
+      "failed": 0,
+      "availability_pct": 100.0,
+      "p50_ms": 297.1,
+      "p95_ms": 681.6
+     }
+    },
+    "incidents": []
+   },
+   {
+    "endpoint": "tasks_list",
+    "samples": 1135,
+    "ok": 1133,
+    "failed": 2,
+    "availability_pct": 99.82,
+    "p50_ms": 739.7,
+    "p95_ms": 1249.0,
+    "collector_samples": 10,
+    "per_vantage": {
+     "main-vm": {
+      "samples": 566,
+      "ok": 565,
+      "failed": 1,
+      "availability_pct": 99.82,
+      "p50_ms": 966.2,
+      "p95_ms": 1357.9
+     },
+     "simular-box": {
+      "samples": 569,
+      "ok": 568,
+      "failed": 1,
+      "availability_pct": 99.82,
+      "p50_ms": 194.3,
+      "p95_ms": 617.3
+     }
+    },
+    "incidents": [
+     {
+      "start": "2026-12-16T00:45:00Z",
+      "end": "2026-12-16T00:50:00Z",
+      "first_failed_ts": "2026-12-16T00:45:03.971876Z",
+      "last_failed_ts": "2026-12-16T00:45:03.971876Z",
+      "slots": [
+       {
+        "round_id": "2026-12-16T00:45:00Z",
+        "failing_vantages": [
+         "simular-box"
+        ],
+        "observing_vantages": [
+         "main-vm",
+         "simular-box"
+        ],
+        "agreement": "1/2",
+        "responses": {
+         "simular-box": "timeout"
+        }
+       }
+      ],
+      "failed_samples": 1,
+      "failing_vantages": [
+       "simular-box"
+      ],
+      "responses_seen": [
+       "timeout"
+      ]
+     },
+     {
+      "start": "2026-12-16T13:10:00Z",
+      "end": "2026-12-16T13:15:00Z",
+      "first_failed_ts": "2026-12-16T13:12:00.870209Z",
+      "last_failed_ts": "2026-12-16T13:12:00.870209Z",
+      "slots": [
+       {
+        "round_id": "2026-12-16T13:10:00Z",
+        "failing_vantages": [
+         "main-vm"
+        ],
+        "observing_vantages": [
+         "main-vm",
+         "simular-box"
+        ],
+        "agreement": "1/2",
+        "responses": {
+         "main-vm": "timeout"
+        }
+       }
+      ],
+      "failed_samples": 1,
+      "failing_vantages": [
+       "main-vm"
+      ],
+      "responses_seen": [
+       "timeout"
+      ]
+     }
+    ]
+   }
+  ],
+  "probe_gaps": [
+   {
+    "vantage": "main-vm",
+    "round_id": "2026-12-15T15:55:00Z",
+    "reason": "missing_round",
+    "endpoints": [
+     "settled",
+     "status",
+     "task_detail",
+     "tasks_list"
+    ]
+   },
+   {
+    "vantage": "main-vm",
+    "round_id": "2026-12-15T16:00:00Z",
+    "reason": "missing_round",
+    "endpoints": [
+     "settled",
+     "status",
+     "task_detail",
+     "tasks_list"
+    ]
+   },
+   {
+    "vantage": "main-vm",
+    "round_id": "2026-12-15T16:05:00Z",
+    "reason": "missing_round",
+    "endpoints": [
+     "settled",
+     "status",
+     "task_detail",
+     "tasks_list"
+    ]
+   },
+   {
+    "vantage": "main-vm",
+    "round_id": "2026-12-15T16:10:00Z",
+    "reason": "missing_round",
+    "endpoints": [
+     "settled",
+     "status",
+     "task_detail",
+     "tasks_list"
+    ]
+   },
+   {
+    "vantage": "main-vm",
+    "round_id": "2026-12-15T16:15:00Z",
+    "reason": "missing_round",
+    "endpoints": [
+     "settled",
+     "status",
+     "task_detail",
+     "tasks_list"
+    ]
+   },
+   {
+    "vantage": "main-vm",
+    "round_id": "2026-12-15T16:20:00Z",
+    "reason": "missing_round",
+    "endpoints": [
+     "settled",
+     "status",
+     "task_detail",
+     "tasks_list"
+    ]
+   },
+   {
+    "vantage": "main-vm",
+    "round_id": "2026-12-15T16:25:00Z",
+    "reason": "missing_round",
+    "endpoints": [
+     "settled",
+     "status",
+     "task_detail",
+     "tasks_list"
+    ]
+   },
+   {
+    "vantage": "main-vm",
+    "round_id": "2026-12-15T22:10:00Z",
+    "reason": "missing_round",
+    "endpoints": [
+     "settled",
+     "status",
+     "task_detail",
+     "tasks_list"
+    ]
+   },
+   {
+    "vantage": "main-vm",
+    "round_id": "2026-12-15T22:30:00Z",
+    "reason": "collector_failure",
+    "endpoints": [
+     "settled",
+     "status",
+     "task_detail",
+     "tasks_list"
+    ]
+   },
+   {
+    "vantage": "main-vm",
+    "round_id": "2026-12-15T22:35:00Z",
+    "reason": "collector_failure",
+    "endpoints": [
+     "settled",
+     "status",
+     "task_detail",
+     "tasks_list"
+    ]
+   },
+   {
+    "vantage": "main-vm",
+    "round_id": "2026-12-16T18:50:00Z",
+    "reason": "collector_failure",
+    "endpoints": [
+     "settled",
+     "status",
+     "task_detail",
+     "tasks_list"
+    ]
+   },
+   {
+    "vantage": "simular-box",
+    "round_id": "2026-12-15T16:15:00Z",
+    "reason": "missing_round",
+    "endpoints": [
+     "settled",
+     "status",
+     "task_detail",
+     "tasks_list"
+    ]
+   },
+   {
+    "vantage": "simular-box",
+    "round_id": "2026-12-15T16:20:00Z",
+    "reason": "missing_round",
+    "endpoints": [
+     "settled",
+     "status",
+     "task_detail",
+     "tasks_list"
+    ]
+   },
+   {
+    "vantage": "simular-box",
+    "round_id": "2026-12-15T16:25:00Z",
+    "reason": "missing_round",
+    "endpoints": [
+     "settled",
+     "status",
+     "task_detail",
+     "tasks_list"
+    ]
+   },
+   {
+    "vantage": "simular-box",
+    "round_id": "2026-12-15T17:05:00Z",
+    "reason": "missing_round",
+    "endpoints": [
+     "settled",
+     "status",
+     "task_detail",
+     "tasks_list"
+    ]
+   },
+   {
+    "vantage": "simular-box",
+    "round_id": "2026-12-15T17:10:00Z",
+    "reason": "missing_round",
+    "endpoints": [
+     "settled",
+     "status",
+     "task_detail",
+     "tasks_list"
+    ]
+   },
+   {
+    "vantage": "simular-box",
+    "round_id": "2026-12-15T17:15:00Z",
+    "reason": "missing_round",
+    "endpoints": [
+     "settled",
+     "status",
+     "task_detail",
+     "tasks_list"
+    ]
+   },
+   {
+    "vantage": "simular-box",
+    "round_id": "2026-12-15T17:20:00Z",
+    "reason": "missing_round",
+    "endpoints": [
+     "settled",
+     "status",
+     "task_detail",
+     "tasks_list"
+    ]
+   },
+   {
+    "vantage": "simular-box",
+    "round_id": "2026-12-15T17:25:00Z",
+    "reason": "missing_round",
+    "endpoints": [
+     "settled",
+     "status",
+     "task_detail",
+     "tasks_list"
+    ]
+   }
+  ],
+  "collection_gaps": [
+   {
+    "vantage": "main-vm",
+    "expected_rounds": 577,
+    "missing_rounds": 8,
+    "missing_round_ids": [
+     "2026-12-15T15:55:00Z",
+     "2026-12-15T16:00:00Z",
+     "2026-12-15T16:05:00Z",
+     "2026-12-15T16:10:00Z",
+     "2026-12-15T16:15:00Z",
+     "2026-12-15T16:20:00Z",
+     "2026-12-15T16:25:00Z",
+     "2026-12-15T22:10:00Z"
+    ],
+    "collector_gap_rounds": 3,
+    "collector_gap_round_ids": [
+     "2026-12-15T22:30:00Z",
+     "2026-12-15T22:35:00Z",
+     "2026-12-16T18:50:00Z"
+    ]
+   },
+   {
+    "vantage": "simular-box",
+    "expected_rounds": 577,
+    "missing_rounds": 8,
+    "missing_round_ids": [
+     "2026-12-15T16:15:00Z",
+     "2026-12-15T16:20:00Z",
+     "2026-12-15T16:25:00Z",
+     "2026-12-15T17:05:00Z",
+     "2026-12-15T17:10:00Z",
+     "2026-12-15T17:15:00Z",
+     "2026-12-15T17:20:00Z",
+     "2026-12-15T17:25:00Z"
+    ],
+    "collector_gap_rounds": 0,
+    "collector_gap_round_ids": []
+   }
+  ]
+ },
+ "total_requests": 4584
+}
