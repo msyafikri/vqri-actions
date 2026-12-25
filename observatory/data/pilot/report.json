@@ -1,93 +1,495 @@
 {
-  "generated_at": "2026-12-17T15:44:26Z",
+  "generated_at": "2026-12-25T04:29:07Z",
   "window": {
     "start": "2026-12-15T15:40:08Z",
     "end": "2026-12-17T15:42:01Z"
   },
   "total_requests": 4584,
+  "target_samples": 4540,
+  "collector_samples": 40,
+  "duplicate_samples_deduped": 4,
+  "overall": {
+    "samples": 4540,
+    "ok": 4535,
+    "failed": 5,
+    "availability_pct": 99.89,
+    "p50_ms": 823.0,
+    "p95_ms": 1448.5
+  },
   "per_endpoint": [
     {
       "endpoint": "settled",
-      "samples": 1146,
-      "availability_pct": 99.04,
-      "p50_ms": 830.3,
+      "samples": 1135,
+      "ok": 1134,
+      "failed": 1,
+      "availability_pct": 99.91,
+      "p50_ms": 828.8,
       "p95_ms": 1380.4,
+      "collector_samples": 10,
+      "per_vantage": {
+        "main-vm": {
+          "samples": 566,
+          "ok": 566,
+          "failed": 0,
+          "availability_pct": 100.0,
+          "p50_ms": 1056.1,
+          "p95_ms": 1439.7
+        },
+        "simular-box": {
+          "samples": 569,
+          "ok": 568,
+          "failed": 1,
+          "availability_pct": 99.82,
+          "p50_ms": 318.9,
+          "p95_ms": 804.8
+        }
+      },
       "incidents": [
         {
-          "start": "2026-12-15T22:31:58.762842Z",
-          "end": "2026-12-15T22:36:59.433962Z",
-          "failed_samples": 2,
-          "vantage": "main-vm",
-          "vantages_agreeing": [
-            "main-vm"
+          "start": "2026-12-17T14:55:00Z",
+          "end": "2026-12-17T15:00:00Z",
+          "first_failed_ts": "2026-12-17T14:55:13.571649Z",
+          "last_failed_ts": "2026-12-17T14:55:13.571649Z",
+          "slots": [
+            {
+              "round_id": "2026-12-17T14:55:00Z",
+              "failing_vantages": [
+                "simular-box"
+              ],
+              "observing_vantages": [
+                "main-vm",
+                "simular-box"
+              ],
+              "agreement": "1/2",
+              "responses": {
+                "simular-box": "timeout"
+              }
+            }
+          ],
+          "failed_samples": 1,
+          "failing_vantages": [
+            "simular-box"
           ],
           "responses_seen": [
-            "curl-56"
+            "timeout"
           ]
         }
       ]
     },
     {
       "endpoint": "status",
-      "samples": 1146,
-      "availability_pct": 98.95,
+      "samples": 1135,
+      "ok": 1133,
+      "failed": 2,
+      "availability_pct": 99.82,
       "p50_ms": 951.5,
       "p95_ms": 1669.7,
+      "collector_samples": 10,
+      "per_vantage": {
+        "main-vm": {
+          "samples": 566,
+          "ok": 566,
+          "failed": 0,
+          "availability_pct": 100.0,
+          "p50_ms": 1226.7,
+          "p95_ms": 1771.0
+        },
+        "simular-box": {
+          "samples": 569,
+          "ok": 567,
+          "failed": 2,
+          "availability_pct": 99.65,
+          "p50_ms": 471.2,
+          "p95_ms": 924.4
+        }
+      },
       "incidents": [
         {
-          "start": "2026-12-15T22:31:58.741036Z",
-          "end": "2026-12-15T22:36:59.414757Z",
-          "failed_samples": 2,
-          "vantage": "main-vm",
-          "vantages_agreeing": [
-            "main-vm"
+          "start": "2026-12-16T00:55:00Z",
+          "end": "2026-12-16T01:00:00Z",
+          "first_failed_ts": "2026-12-16T00:55:25.723736Z",
+          "last_failed_ts": "2026-12-16T00:55:25.723736Z",
+          "slots": [
+            {
+              "round_id": "2026-12-16T00:55:00Z",
+              "failing_vantages": [
+                "simular-box"
+              ],
+              "observing_vantages": [
+                "main-vm",
+                "simular-box"
+              ],
+              "agreement": "1/2",
+              "responses": {
+                "simular-box": "timeout"
+              }
+            }
+          ],
+          "failed_samples": 1,
+          "failing_vantages": [
+            "simular-box"
           ],
           "responses_seen": [
-            "curl-56"
+            "timeout"
+          ]
+        },
+        {
+          "start": "2026-12-17T14:40:00Z",
+          "end": "2026-12-17T14:45:00Z",
+          "first_failed_ts": "2026-12-17T14:40:02.757709Z",
+          "last_failed_ts": "2026-12-17T14:40:02.757709Z",
+          "slots": [
+            {
+              "round_id": "2026-12-17T14:40:00Z",
+              "failing_vantages": [
+                "simular-box"
+              ],
+              "observing_vantages": [
+                "main-vm",
+                "simular-box"
+              ],
+              "agreement": "1/2",
+              "responses": {
+                "simular-box": "timeout"
+              }
+            }
+          ],
+          "failed_samples": 1,
+          "failing_vantages": [
+            "simular-box"
+          ],
+          "responses_seen": [
+            "timeout"
           ]
         }
       ]
     },
     {
       "endpoint": "task_detail",
-      "samples": 1146,
-      "availability_pct": 99.13,
+      "samples": 1135,
+      "ok": 1135,
+      "failed": 0,
+      "availability_pct": 100.0,
       "p50_ms": 810.3,
       "p95_ms": 1371.6,
-      "incidents": [
-        {
-          "start": "2026-12-15T22:31:58.772266Z",
-          "end": "2026-12-15T22:36:59.442679Z",
-          "failed_samples": 2,
-          "vantage": "main-vm",
-          "vantages_agreeing": [
-            "main-vm"
-          ],
-          "responses_seen": [
-            "curl-56"
-          ]
+      "collector_samples": 10,
+      "per_vantage": {
+        "main-vm": {
+          "samples": 566,
+          "ok": 566,
+          "failed": 0,
+          "availability_pct": 100.0,
+          "p50_ms": 1047.2,
+          "p95_ms": 1426.2
+        },
+        "simular-box": {
+          "samples": 569,
+          "ok": 569,
+          "failed": 0,
+          "availability_pct": 100.0,
+          "p50_ms": 297.1,
+          "p95_ms": 681.6
         }
-      ]
+      },
+      "incidents": []
     },
     {
       "endpoint": "tasks_list",
-      "samples": 1146,
-      "availability_pct": 98.95,
+      "samples": 1135,
+      "ok": 1133,
+      "failed": 2,
+      "availability_pct": 99.82,
       "p50_ms": 739.7,
       "p95_ms": 1249.0,
+      "collector_samples": 10,
+      "per_vantage": {
+        "main-vm": {
+          "samples": 566,
+          "ok": 565,
+          "failed": 1,
+          "availability_pct": 99.82,
+          "p50_ms": 966.2,
+          "p95_ms": 1357.9
+        },
+        "simular-box": {
+          "samples": 569,
+          "ok": 568,
+          "failed": 1,
+          "availability_pct": 99.82,
+          "p50_ms": 194.3,
+          "p95_ms": 617.3
+        }
+      },
       "incidents": [
         {
-          "start": "2026-12-15T22:31:58.753199Z",
-          "end": "2026-12-15T22:36:59.424854Z",
-          "failed_samples": 2,
-          "vantage": "main-vm",
-          "vantages_agreeing": [
+          "start": "2026-12-16T00:45:00Z",
+          "end": "2026-12-16T00:50:00Z",
+          "first_failed_ts": "2026-12-16T00:45:03.971876Z",
+          "last_failed_ts": "2026-12-16T00:45:03.971876Z",
+          "slots": [
+            {
+              "round_id": "2026-12-16T00:45:00Z",
+              "failing_vantages": [
+                "simular-box"
+              ],
+              "observing_vantages": [
+                "main-vm",
+                "simular-box"
+              ],
+              "agreement": "1/2",
+              "responses": {
+                "simular-box": "timeout"
+              }
+            }
+          ],
+          "failed_samples": 1,
+          "failing_vantages": [
+            "simular-box"
+          ],
+          "responses_seen": [
+            "timeout"
+          ]
+        },
+        {
+          "start": "2026-12-16T13:10:00Z",
+          "end": "2026-12-16T13:15:00Z",
+          "first_failed_ts": "2026-12-16T13:12:00.870209Z",
+          "last_failed_ts": "2026-12-16T13:12:00.870209Z",
+          "slots": [
+            {
+              "round_id": "2026-12-16T13:10:00Z",
+              "failing_vantages": [
+                "main-vm"
+              ],
+              "observing_vantages": [
+                "main-vm",
+                "simular-box"
+              ],
+              "agreement": "1/2",
+              "responses": {
+                "main-vm": "timeout"
+              }
+            }
+          ],
+          "failed_samples": 1,
+          "failing_vantages": [
             "main-vm"
           ],
           "responses_seen": [
-            "curl-56"
+            "timeout"
           ]
         }
+      ]
+    }
+  ],
+  "probe_gaps": [
+    {
+      "vantage": "main-vm",
+      "round_id": "2026-12-15T15:55:00Z",
+      "reason": "missing_round",
+      "endpoints": [
+        "settled",
+        "status",
+        "task_detail",
+        "tasks_list"
+      ]
+    },
+    {
+      "vantage": "main-vm",
+      "round_id": "2026-12-15T16:00:00Z",
+      "reason": "missing_round",
+      "endpoints": [
+        "settled",
+        "status",
+        "task_detail",
+        "tasks_list"
+      ]
+    },
+    {
+      "vantage": "main-vm",
+      "round_id": "2026-12-15T16:05:00Z",
+      "reason": "missing_round",
+      "endpoints": [
+        "settled",
+        "status",
+        "task_detail",
+        "tasks_list"
+      ]
+    },
+    {
+      "vantage": "main-vm",
+      "round_id": "2026-12-15T16:10:00Z",
+      "reason": "missing_round",
+      "endpoints": [
+        "settled",
+        "status",
+        "task_detail",
+        "tasks_list"
+      ]
+    },
+    {
+      "vantage": "main-vm",
+      "round_id": "2026-12-15T16:15:00Z",
+      "reason": "missing_round",
+      "endpoints": [
+        "settled",
+        "status",
+        "task_detail",
+        "tasks_list"
+      ]
+    },
+    {
+      "vantage": "main-vm",
+      "round_id": "2026-12-15T16:20:00Z",
+      "reason": "missing_round",
+      "endpoints": [
+        "settled",
+        "status",
+        "task_detail",
+        "tasks_list"
+      ]
+    },
+    {
+      "vantage": "main-vm",
+      "round_id": "2026-12-15T16:25:00Z",
+      "reason": "missing_round",
+      "endpoints": [
+        "settled",
+        "status",
+        "task_detail",
+        "tasks_list"
+      ]
+    },
+    {
+      "vantage": "main-vm",
+      "round_id": "2026-12-15T22:10:00Z",
+      "reason": "missing_round",
+      "endpoints": [
+        "settled",
+        "status",
+        "task_detail",
+        "tasks_list"
+      ]
+    },
+    {
+      "vantage": "main-vm",
+      "round_id": "2026-12-15T22:30:00Z",
+      "reason": "collector_failure",
+      "endpoints": [
+        "settled",
+        "status",
+        "task_detail",
+        "tasks_list"
+      ]
+    },
+    {
+      "vantage": "main-vm",
+      "round_id": "2026-12-15T22:35:00Z",
+      "reason": "collector_failure",
+      "endpoints": [
+        "settled",
+        "status",
+        "task_detail",
+        "tasks_list"
+      ]
+    },
+    {
+      "vantage": "main-vm",
+      "round_id": "2026-12-16T18:50:00Z",
+      "reason": "collector_failure",
+      "endpoints": [
+        "settled",
+        "status",
+        "task_detail",
+        "tasks_list"
+      ]
+    },
+    {
+      "vantage": "simular-box",
+      "round_id": "2026-12-15T16:15:00Z",
+      "reason": "missing_round",
+      "endpoints": [
+        "settled",
+        "status",
+        "task_detail",
+        "tasks_list"
+      ]
+    },
+    {
+      "vantage": "simular-box",
+      "round_id": "2026-12-15T16:20:00Z",
+      "reason": "missing_round",
+      "endpoints": [
+        "settled",
+        "status",
+        "task_detail",
+        "tasks_list"
+      ]
+    },
+    {
+      "vantage": "simular-box",
+      "round_id": "2026-12-15T16:25:00Z",
+      "reason": "missing_round",
+      "endpoints": [
+        "settled",
+        "status",
+        "task_detail",
+        "tasks_list"
+      ]
+    },
+    {
+      "vantage": "simular-box",
+      "round_id": "2026-12-15T17:05:00Z",
+      "reason": "missing_round",
+      "endpoints": [
+        "settled",
+        "status",
+        "task_detail",
+        "tasks_list"
+      ]
+    },
+    {
+      "vantage": "simular-box",
+      "round_id": "2026-12-15T17:10:00Z",
+      "reason": "missing_round",
+      "endpoints": [
+        "settled",
+        "status",
+        "task_detail",
+        "tasks_list"
+      ]
+    },
+    {
+      "vantage": "simular-box",
+      "round_id": "2026-12-15T17:15:00Z",
+      "reason": "missing_round",
+      "endpoints": [
+        "settled",
+        "status",
+        "task_detail",
+        "tasks_list"
+      ]
+    },
+    {
+      "vantage": "simular-box",
+      "round_id": "2026-12-15T17:20:00Z",
+      "reason": "missing_round",
+      "endpoints": [
+        "settled",
+        "status",
+        "task_detail",
+        "tasks_list"
+      ]
+    },
+    {
+      "vantage": "simular-box",
+      "round_id": "2026-12-15T17:25:00Z",
+      "reason": "missing_round",
+      "endpoints": [
+        "settled",
+        "status",
+        "task_detail",
+        "tasks_list"
       ]
     }
   ],
@@ -105,6 +507,12 @@
         "2026-12-15T16:20:00Z",
         "2026-12-15T16:25:00Z",
         "2026-12-15T22:10:00Z"
+      ],
+      "collector_gap_rounds": 3,
+      "collector_gap_round_ids": [
+        "2026-12-15T22:30:00Z",
+        "2026-12-15T22:35:00Z",
+        "2026-12-16T18:50:00Z"
       ]
     },
     {
@@ -120,231 +528,9 @@
         "2026-12-15T17:15:00Z",
         "2026-12-15T17:20:00Z",
         "2026-12-15T17:25:00Z"
-      ]
-    }
-  ],
-  "lone_failures": [
-    {
-      "endpoint": "settled",
-      "vantage": "main-vm",
-      "ts": "2026-12-16T03:27:05.381238Z",
-      "response": "curl-56"
-    },
-    {
-      "endpoint": "settled",
-      "vantage": "main-vm",
-      "ts": "2026-12-16T04:42:05.426150Z",
-      "response": "curl-56"
-    },
-    {
-      "endpoint": "settled",
-      "vantage": "main-vm",
-      "ts": "2026-12-16T08:07:10.989072Z",
-      "response": "curl-56"
-    },
-    {
-      "endpoint": "settled",
-      "vantage": "main-vm",
-      "ts": "2026-12-16T08:42:05.132282Z",
-      "response": "curl-56"
-    },
-    {
-      "endpoint": "settled",
-      "vantage": "main-vm",
-      "ts": "2026-12-16T15:17:04.090633Z",
-      "response": "curl-56"
-    },
-    {
-      "endpoint": "settled",
-      "vantage": "main-vm",
-      "ts": "2026-12-16T15:52:10.663942Z",
-      "response": "curl-56"
-    },
-    {
-      "endpoint": "settled",
-      "vantage": "main-vm",
-      "ts": "2026-12-16T18:52:06.690223Z",
-      "response": "curl-56"
-    },
-    {
-      "endpoint": "settled",
-      "vantage": "main-vm",
-      "ts": "2026-12-17T01:42:08.938332Z",
-      "response": "curl-56"
-    },
-    {
-      "endpoint": "settled",
-      "vantage": "simular-box",
-      "ts": "2026-12-17T14:55:13.571649Z",
-      "response": "timeout"
-    },
-    {
-      "endpoint": "status",
-      "vantage": "main-vm",
-      "ts": "2026-12-16T03:27:05.353925Z",
-      "response": "curl-56"
-    },
-    {
-      "endpoint": "status",
-      "vantage": "main-vm",
-      "ts": "2026-12-16T04:42:05.403162Z",
-      "response": "curl-56"
-    },
-    {
-      "endpoint": "status",
-      "vantage": "main-vm",
-      "ts": "2026-12-16T08:07:10.966430Z",
-      "response": "curl-56"
-    },
-    {
-      "endpoint": "status",
-      "vantage": "main-vm",
-      "ts": "2026-12-16T08:42:05.112022Z",
-      "response": "curl-56"
-    },
-    {
-      "endpoint": "status",
-      "vantage": "main-vm",
-      "ts": "2026-12-16T15:17:04.044148Z",
-      "response": "curl-56"
-    },
-    {
-      "endpoint": "status",
-      "vantage": "main-vm",
-      "ts": "2026-12-16T15:52:10.635501Z",
-      "response": "curl-56"
-    },
-    {
-      "endpoint": "status",
-      "vantage": "main-vm",
-      "ts": "2026-12-16T18:52:06.666274Z",
-      "response": "curl-56"
-    },
-    {
-      "endpoint": "status",
-      "vantage": "main-vm",
-      "ts": "2026-12-17T01:42:08.914496Z",
-      "response": "curl-56"
-    },
-    {
-      "endpoint": "status",
-      "vantage": "simular-box",
-      "ts": "2026-12-16T00:55:25.723736Z",
-      "response": "timeout"
-    },
-    {
-      "endpoint": "status",
-      "vantage": "simular-box",
-      "ts": "2026-12-17T14:40:02.757709Z",
-      "response": "timeout"
-    },
-    {
-      "endpoint": "task_detail",
-      "vantage": "main-vm",
-      "ts": "2026-12-16T03:27:05.391407Z",
-      "response": "curl-56"
-    },
-    {
-      "endpoint": "task_detail",
-      "vantage": "main-vm",
-      "ts": "2026-12-16T04:42:05.435048Z",
-      "response": "curl-56"
-    },
-    {
-      "endpoint": "task_detail",
-      "vantage": "main-vm",
-      "ts": "2026-12-16T08:07:10.998889Z",
-      "response": "curl-56"
-    },
-    {
-      "endpoint": "task_detail",
-      "vantage": "main-vm",
-      "ts": "2026-12-16T08:42:05.141063Z",
-      "response": "curl-56"
-    },
-    {
-      "endpoint": "task_detail",
-      "vantage": "main-vm",
-      "ts": "2026-12-16T15:17:04.106627Z",
-      "response": "curl-56"
-    },
-    {
-      "endpoint": "task_detail",
-      "vantage": "main-vm",
-      "ts": "2026-12-16T15:52:10.679371Z",
-      "response": "curl-56"
-    },
-    {
-      "endpoint": "task_detail",
-      "vantage": "main-vm",
-      "ts": "2026-12-16T18:52:06.701761Z",
-      "response": "curl-56"
-    },
-    {
-      "endpoint": "task_detail",
-      "vantage": "main-vm",
-      "ts": "2026-12-17T01:42:08.949384Z",
-      "response": "curl-56"
-    },
-    {
-      "endpoint": "tasks_list",
-      "vantage": "main-vm",
-      "ts": "2026-12-16T03:27:05.370659Z",
-      "response": "curl-56"
-    },
-    {
-      "endpoint": "tasks_list",
-      "vantage": "main-vm",
-      "ts": "2026-12-16T04:42:05.416747Z",
-      "response": "curl-56"
-    },
-    {
-      "endpoint": "tasks_list",
-      "vantage": "main-vm",
-      "ts": "2026-12-16T08:07:10.980113Z",
-      "response": "curl-56"
-    },
-    {
-      "endpoint": "tasks_list",
-      "vantage": "main-vm",
-      "ts": "2026-12-16T08:42:05.123342Z",
-      "response": "curl-56"
-    },
-    {
-      "endpoint": "tasks_list",
-      "vantage": "main-vm",
-      "ts": "2026-12-16T13:12:00.870209Z",
-      "response": "timeout"
-    },
-    {
-      "endpoint": "tasks_list",
-      "vantage": "main-vm",
-      "ts": "2026-12-16T15:17:04.069726Z",
-      "response": "curl-56"
-    },
-    {
-      "endpoint": "tasks_list",
-      "vantage": "main-vm",
-      "ts": "2026-12-16T15:52:10.650340Z",
-      "response": "curl-56"
-    },
-    {
-      "endpoint": "tasks_list",
-      "vantage": "main-vm",
-      "ts": "2026-12-16T18:52:06.679504Z",
-      "response": "curl-56"
-    },
-    {
-      "endpoint": "tasks_list",
-      "vantage": "main-vm",
-      "ts": "2026-12-17T01:42:08.927826Z",
-      "response": "curl-56"
-    },
-    {
-      "endpoint": "tasks_list",
-      "vantage": "simular-box",
-      "ts": "2026-12-16T00:45:03.971876Z",
-      "response": "timeout"
+      ],
+      "collector_gap_rounds": 0,
+      "collector_gap_round_ids": []
     }
   ]
 }
