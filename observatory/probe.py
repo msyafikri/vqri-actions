@@ -36,8 +36,10 @@ Usage:
   python3 probe.py --vantage main-vm --out data/samples.jsonl
   python3 probe.py --vantage simular-box --out data/samples.jsonl --once
 
-Stdlib only, plus the `curl` binary (this VM's egress proxy blocks Python
-urllib's TLS fingerprint — curl passes; see NOTE in probe_one).
+Stdlib only, plus the `curl` binary (required dependency; the pilot VM's
+egress proxy blocks Python urllib's TLS fingerprint — curl passes; see
+NOTE in probe_one). If curl is missing the sample is recorded with
+error="curl-missing", failure_class="collector" — never as downtime.
 No secrets, no writes to the API, no requests faster than
 the 5-minute pilot cadence (the --once test flag is for local checks).
 """
@@ -109,6 +111,7 @@ def probe_one(name, url, vantage, round_id):
         "cache": {},
         "bytes": 0,
         "error": None,
+        "failure_class": None,
     }
     cmd = [
         "curl", "-s", "-D", "-", "-o", "/dev/null",
@@ -147,7 +150,7 @@ def probe_one(name, url, vantage, round_id):
                 k, v = line.split(":", 1)
                 kl = k.strip().lower()
                 if kl in ("cache-control", "etag", "age", "x-cache",
-                          "cf-cache-status"):
+                          "cf-cache-status", "cf-ray"):
                     sample["cache"][kl] = v.strip()
         if proc.returncode != 0 and sample["http_status"] is None:
             sample["error"] = _curl_error(proc.returncode)
@@ -161,7 +164,20 @@ def probe_one(name, url, vantage, round_id):
     except Exception as e:  # keep the round alive if one endpoint misbehaves
         sample["latency_ms"] = round((time.monotonic() - t0) * 1000, 1)
         sample["error"] = f"unexpected:{type(e).__name__}"
+    if not sample["ok"]:
+        sample["failure_class"] = (
+            "collector" if sample["error"] in COLLECTOR_ERRORS
+            or (sample["error"] or "").startswith("unexpected:")
+            else "target")
     return sample
+
+
+# Errors where the probe itself could not make the request. These are
+# collector failures, never target downtime (analyzer excludes them from
+# availability/incidents and lists their slots as probe gaps).
+COLLECTOR_ERRORS = {
+    "dns", "connect-failed", "ssl", "curl-56", "curl-missing",
+}
 
 
 def main():
@@ -172,7 +188,12 @@ def main():
                     help="JSONL file to append samples to")
     ap.add_argument("--once", action="store_true",
                     help="single test round (not the 5-min pilot cadence)")
+    ap.add_argument("--interval", type=int, default=300,
+                    help="cadence in seconds; floor is 300 (task rule: "
+                         "5-minute interval per vantage is the ceiling)")
     args = ap.parse_args()
+    if args.interval < 300:
+        ap.error("--interval floor is 300s (5 min/vantage ceiling)")
 
     now = utcnow()
     rid = round_id_for(now)
